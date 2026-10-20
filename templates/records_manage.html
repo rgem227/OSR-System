@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>记录管理</title>
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-light: #818cf8;
+      --primary-bg: #eef2ff;
+      --success: #10b981;
+      --success-bg: #d1fae5;
+      --danger: #ef4444;
+      --danger-bg: #fee2e2;
+      --warning: #f59e0b;
+      --warning-bg: #fef3c7;
+      --gray-50: #f9fafb;
+      --gray-100: #f3f4f6;
+      --gray-200: #e5e7eb;
+      --gray-300: #d1d5db;
+      --gray-400: #9ca3af;
+      --gray-500: #6b7280;
+      --gray-700: #374151;
+      --gray-900: #111827;
+      --shadow: 0 2px 12px rgba(0,0,0,0.06);
+      --radius: 16px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--gray-100);
+      color: var(--gray-900);
+      min-height: 100vh;
+    }
+
+    .topbar {
+      background: white;
+      padding: 15px 22px;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topbar h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+    .back-link { color: var(--gray-500); text-decoration: none; font-size: 14px; display: flex; align-items: center; gap: 4px; }
+    .back-link:hover { color: var(--primary); }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 20px 14px; }
+
+    .panel-card { background: white; border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+
+    .toolbar {
+      padding: 15px 18px;
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+      border-bottom: 1px solid var(--gray-100);
+    }
+    .toolbar input, .toolbar select {
+      padding: 10px 13px;
+      border: 1.5px solid var(--gray-200); border-radius: 10px;
+      font-size: 14px; color: var(--gray-700); background: white;
+    }
+    .toolbar input:focus, .toolbar select:focus { outline: none; border-color: var(--primary); }
+
+    .btn {
+      padding: 10px 17px; border: none; border-radius: 10px;
+      cursor: pointer; font-size: 14px; font-weight: 600;
+      transition: all 0.15s;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-light); }
+    .btn-success { background: var(--success); color: white; }
+    .btn-outline { background: white; border: 1.5px solid var(--gray-200); color: var(--gray-700); }
+    .btn-outline:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-danger { background: var(--danger-bg); color: var(--danger); border: 1.5px solid transparent; }
+    .btn-danger:hover { background: var(--danger); color: white; }
+    .btn-sm { padding: 5px 12px; font-size: 13px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    .records-table {
+      table-layout: fixed;
+      min-width: 860px;
+    }
+    .records-table th:nth-child(1),
+    .records-table td:nth-child(1) { width: 125px; }
+    .records-table th:nth-child(2),
+    .records-table td:nth-child(2) { width: 155px; }
+    .records-table td:nth-child(2) { overflow-wrap: anywhere; }
+    th, td { padding: 12px 16px; text-align: left; font-size: 14px; border-bottom: 1px solid var(--gray-100); }
+    th {
+      background: var(--gray-50);
+      font-weight: 600; color: var(--gray-700);
+      font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--gray-50); }
+    .empty-row { text-align: center; padding: 60px; color: var(--gray-400); font-size: 15px; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.4); z-index: 200;
+      align-items: center; justify-content: center;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: white; border-radius: 20px;
+      padding: 30px 26px; width: 90%; max-width: 520px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+      max-height: 90vh; overflow-y: auto;
+    }
+    .modal h3 { font-size: 17px; margin-bottom: 20px; }
+    .form-row { margin-bottom: 14px; }
+    .form-row label { display: block; font-size: 13px; font-weight: 600; color: var(--gray-700); margin-bottom: 6px; }
+    .form-row input, .form-row select {
+      width: 100%; padding: 10px 13px;
+      border: 1.5px solid var(--gray-200); border-radius: 10px;
+      font-size: 14px; color: var(--gray-900);
+    }
+    .form-row input:focus, .form-row select:focus { outline: none; border-color: var(--primary); }
+    .modal-btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+    /* Inline edit */
+    .inline-edit {
+      background: var(--primary-bg);
+      border: 1.5px solid var(--primary);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 14px;
+      color: var(--primary);
+      cursor: pointer;
+      margin-right: 4px;
+    }
+    .inline-del {
+      background: var(--danger-bg);
+      border: 1.5px solid transparent;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 14px;
+      color: var(--danger);
+      cursor: pointer;
+    }
+    .inline-del:hover { background: var(--danger); color: white; }
+    .status-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-left: 8px;
+    }
+    .status-note.pending { background: var(--warning-bg); color: #92400e; }
+    .status-note.returned { background: var(--success-bg); color: var(--success); }
+    .status-note.lost { background: var(--danger-bg); color: var(--danger); }
+    .row-pending td { background: #fffbeb; }
+    .row-returned td { background: #ecfdf5; }
+    .row-lost td { background: #fef2f2; }
+
+    @media (max-width: 600px) {
+      .toolbar input, .toolbar select { width: 100%; }
+      .table-wrap { overflow-x: scroll; }
+      table { min-width: 800px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>📝 领用记录管理</h1>
+  <a href="/" class="back-link">← 返回管理后台</a>
+</div>
+
+<div class="container">
+  <div class="panel-card">
+    <div class="toolbar">
+      <input type="date" id="startDate">
+      <span style="color:var(--gray-500);font-size:13px;">至</span>
+      <input type="date" id="endDate">
+      <input type="text" id="filterItem" placeholder="物品名称" style="width:120px;">
+      <input type="text" id="filterDept" placeholder="部门" style="width:120px;">
+      <input type="text" id="filterPerson" placeholder="领用人" style="width:110px;">
+      <button class="btn btn-primary" onclick="loadRecords()">🔍 查询</button>
+      <button class="btn btn-outline" onclick="loadRecords()">🔄 重置</button>
+      <button class="btn btn-success" onclick="exportExcel()">📥 导出</button>
+    </div>
+      <div class="table-wrap">
+      <table class="records-table">
+        <thead>
+          <tr>
+            <th>日期</th><th>品名</th><th>数量</th><th>单位</th>
+            <th>部门</th><th>领用人</th><th>备注</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="recordsTable">
+          <tr><td colspan="8" class="empty-row">加载中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 编辑弹窗 -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3 id="modalTitle">编辑领用记录</h3>
+    <input type="hidden" id="recordId">
+    <div class="form-row">
+      <label>领用日期 <span style="color:var(--danger)">*</span></label>
+      <input type="date" id="editDate" required>
+    </div>
+    <div class="form-row">
+      <label>物品名称 <span style="color:var(--danger)">*</span></label>
+      <select id="editItem" required style="width:100%;padding:10px 13px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;color:#374151;background:white;"><option value="">请选择物品</option></select>
+    </div>
+    <div class="form-row" style="display:flex;gap:10px;">
+      <div style="flex:1;">
+        <label>数量 <span style="color:var(--danger)">*</span></label>
+        <input type="number" id="editQty" min="1" required>
+      </div>
+      <div style="width:100px;">
+        <label>单位</label>
+        <input type="text" id="editUnit">
+      </div>
+    </div>
+    <div class="form-row">
+      <label>部门</label>
+      <select id="editDept" style="width:100%;padding:10px 13px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;color:#374151;background:white;"><option value="">请选择部门</option></select>
+    </div>
+    <div class="form-row">
+      <label>领用人 <span style="color:var(--danger)">*</span></label>
+      <input type="text" id="editPerson" required>
+    </div>
+    <div class="form-row">
+      <label>备注</label>
+      <input type="text" id="editRemark">
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveRecord()">💾 保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function escapeHtml(text) {
+  return String(text == null ? '' : text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+(function init() {
+  var today = new Date().toISOString().split('T')[0];
+  var yearStart = new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0];
+  document.getElementById('endDate').value = today;
+  document.getElementById('startDate').value = yearStart;
+  loadItemsAndDepts();
+  loadRecords();
+})();
+
+async function loadItemsAndDepts() {
+  var [itemsRes, deptsRes] = await Promise.all([
+    fetch('/api/items'),
+    fetch('/api/departments')
+  ]);
+  var items = await itemsRes.json();
+  var depts = await deptsRes.json();
+
+  var itemSelect = document.getElementById('editItem');
+  items.forEach(function(item) {
+    var opt = document.createElement('option');
+    opt.value = item.name;
+    opt.textContent = item.name;
+    itemSelect.appendChild(opt);
+  });
+
+  var deptSelect = document.getElementById('editDept');
+  depts.forEach(function(d) {
+    var opt = document.createElement('option');
+    opt.value = d.name;
+    opt.textContent = d.name;
+    deptSelect.appendChild(opt);
+  });
+}
+
+async function loadRecords() {
+  var params = [];
+  var s = document.getElementById('startDate').value;
+  var e = document.getElementById('endDate').value;
+  var fi = document.getElementById('filterItem').value;
+  var fd = document.getElementById('filterDept').value;
+  var fp = document.getElementById('filterPerson').value;
+  if (s) params.push('start_date=' + encodeURIComponent(s));
+  if (e) params.push('end_date=' + encodeURIComponent(e));
+  if (fi) params.push('item_name=' + encodeURIComponent(fi));
+  if (fd) params.push('department=' + encodeURIComponent(fd));
+  if (fp) params.push('person=' + encodeURIComponent(fp));
+  var url = '/api/records' + (params.length ? '?' + params.join('&') : '');
+
+  var res = await fetch(url);
+  var data = await res.json();
+  var tbody = document.getElementById('recordsTable');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="empty-row">暂无记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(function(r) {
+    var badge = '';
+    var rowClass = '';
+    if (r.return_status === 'pending' && r.return_token) {
+      badge = '<span class="status-note pending">待归还</span>';
+      rowClass = 'row-pending';
+    } else if (r.return_status === 'returned') {
+      badge = '<span class="status-note returned">已归还</span>';
+      rowClass = 'row-returned';
+    } else if (r.return_status === 'lost') {
+      badge = '<span class="status-note lost">丢失</span>';
+      rowClass = 'row-lost';
+    }
+    return '<tr class="' + rowClass + '">' +
+      '<td>' + escapeHtml(r.date) + '</td>' +
+      '<td><span class="record-item-name">' + escapeHtml(r.item_name) + '</span>' + badge + '</td>' +
+      '<td>' + escapeHtml(r.quantity) + '</td>' +
+      '<td>' + escapeHtml(r.unit||'个') + '</td>' +
+      '<td>' + escapeHtml(r.department||'-') + '</td>' +
+      '<td>' + escapeHtml(r.person) + '</td>' +
+      '<td>' + escapeHtml(r.remark||'-') + '</td>' +
+      '<td>' +
+        '<button class="inline-edit" onclick="openEdit(' + r.id + ')">✏️ 编辑</button>' +
+        (r.return_status === 'pending' && r.return_token ? '<button class="inline-edit" onclick="openReturnPage(\'' + r.return_token + '\')">二维码</button>' : '') +
+        '<button class="inline-del" onclick="deleteRecord(' + r.id + ')">× 删除</button>' +
+      '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+function openEdit(id) {
+  // find the row
+  var rows = document.querySelectorAll('#recordsTable tr');
+  var target = null;
+  for (var i = 0; i < rows.length; i++) {
+    var btn = rows[i].querySelector('.inline-edit');
+    if (btn && btn.getAttribute('onclick').indexOf('openEdit(' + id + ')') !== -1) {
+      target = rows[i];
+      break;
+    }
+  }
+  if (!target) return;
+  var tds = target.querySelectorAll('td');
+  document.getElementById('recordId').value = id;
+  document.getElementById('editDate').value = tds[0].textContent;
+  document.getElementById('editItem').value = tds[1].querySelector('.record-item-name').textContent;
+  document.getElementById('editQty').value = tds[2].textContent;
+  document.getElementById('editUnit').value = tds[3].textContent === '个' ? '' : tds[3].textContent;
+  document.getElementById('editDept').value = tds[4].textContent === '-' ? '' : tds[4].textContent;
+  document.getElementById('editPerson').value = tds[5].textContent;
+  document.getElementById('editRemark').value = tds[6].textContent === '-' ? '' : tds[6].textContent;
+  document.getElementById('editModal').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('editModal').classList.remove('show');
+}
+
+function openReturnPage(token) {
+  window.open('/return/' + token, '_blank');
+}
+
+async function saveRecord() {
+  var id = document.getElementById('recordId').value;
+  var data = {
+    date: document.getElementById('editDate').value,
+    item_name: document.getElementById('editItem').value.trim(),
+    quantity: document.getElementById('editQty').value,
+    unit: document.getElementById('editUnit').value,
+    department: document.getElementById('editDept').value,
+    person: document.getElementById('editPerson').value.trim(),
+    remark: document.getElementById('editRemark').value.trim()
+  };
+  if (!data.date || !data.item_name || !data.quantity || !data.person) {
+    alert('请填写必填项（日期、品名、数量、领用人）');
+    return;
+  }
+  var res = await fetch('/api/records?id=' + id, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  var result = await res.json();
+  if (res.ok) {
+    closeModal();
+    loadRecords();
+  } else {
+    alert(result.error || '保存失败');
+  }
+}
+
+async function deleteRecord(id) {
+  if (!confirm('确定删除这条记录？删除后不可恢复！')) return;
+  var res = await fetch('/api/records?id=' + id, { method: 'DELETE' });
+  var result = await res.json();
+  if (!res.ok) {
+    alert(result.error || '删除失败');
+    return;
+  }
+  loadRecords();
+}
+
+function exportExcel() {
+  var params = [];
+  var s = document.getElementById('startDate').value;
+  var e = document.getElementById('endDate').value;
+  var fi = document.getElementById('filterItem').value;
+  var fd = document.getElementById('filterDept').value;
+  var fp = document.getElementById('filterPerson').value;
+  if (s) params.push('start_date=' + encodeURIComponent(s));
+  if (e) params.push('end_date=' + encodeURIComponent(e));
+  if (fi) params.push('item_name=' + encodeURIComponent(fi));
+  if (fd) params.push('department=' + encodeURIComponent(fd));
+  if (fp) params.push('person=' + encodeURIComponent(fp));
+  window.open('/api/export' + (params.length ? '?' + params.join('&') : ''));
+}
+</script>
+
+</body>
+</html>

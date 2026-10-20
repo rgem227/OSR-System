@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>领用管理后台</title>
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-light: #818cf8;
+      --primary-bg: #eef2ff;
+      --success: #10b981;
+      --success-bg: #d1fae5;
+      --danger: #ef4444;
+      --danger-bg: #fee2e2;
+      --gray-50: #f9fafb;
+      --gray-100: #f3f4f6;
+      --gray-200: #e5e7eb;
+      --gray-500: #6b7280;
+      --gray-700: #374151;
+      --gray-900: #111827;
+      --shadow: 0 2px 12px rgba(0,0,0,0.06);
+      --radius: 16px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--gray-100);
+      color: var(--gray-900);
+      min-height: 100vh;
+    }
+
+    .topbar {
+      background: white;
+      padding: 15px 22px;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topbar h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+    .topbar h1 span { font-size: 22px; }
+    .back-link { color: var(--gray-500); text-decoration: none; font-size: 14px; display: flex; align-items: center; gap: 4px; }
+    .back-link:hover { color: var(--primary); }
+
+    .container { max-width: 1080px; margin: 0 auto; padding: 20px 14px; }
+
+    /* Stats */
+    .stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-bottom: 22px; }
+    .stat-card {
+      background: white; border-radius: var(--radius);
+      padding: 22px 16px; text-align: center; box-shadow: var(--shadow);
+    }
+    .stat-card .number {
+      font-size: 34px; font-weight: 800;
+      background: linear-gradient(135deg, var(--primary), var(--primary-light));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .stat-card .label { font-size: 12px; color: var(--gray-500); margin-top: 3px; font-weight: 500; }
+
+    /* Tabs */
+    .tabs {
+      display: flex; gap: 8px; margin-bottom: 18px;
+      background: white; padding: 7px;
+      border-radius: var(--radius); box-shadow: var(--shadow);
+    }
+    .tab {
+      flex: 1; padding: 11px;
+      text-align: center; border: none; background: transparent;
+      border-radius: 10px; cursor: pointer;
+      font-size: 14px; font-weight: 600;
+      color: var(--gray-500); transition: all 0.2s;
+    }
+    .tab:hover { color: var(--primary); background: var(--primary-bg); }
+    .tab.active { background: var(--primary); color: white; }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .panel-card { background: white; border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+
+    /* Toolbar */
+    .toolbar {
+      padding: 15px 18px;
+      display: flex; gap: 9px; flex-wrap: wrap; align-items: center;
+      border-bottom: 1px solid var(--gray-100);
+    }
+    .toolbar input, .toolbar select {
+      padding: 10px 13px;
+      border: 1.5px solid var(--gray-200); border-radius: 10px;
+      font-size: 14px; color: var(--gray-700); background: white;
+      transition: border-color 0.2s;
+    }
+    .toolbar input:focus, .toolbar select:focus { outline: none; border-color: var(--primary); }
+
+    .btn {
+      padding: 10px 17px; border: none; border-radius: 10px;
+      cursor: pointer; font-size: 14px; font-weight: 600;
+      transition: all 0.15s;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-light); }
+    .btn-success { background: var(--success); color: white; }
+    .btn-success:hover { background: #059669; }
+    .btn-outline { background: white; border: 1.5px solid var(--gray-200); color: var(--gray-700); }
+    .btn-outline:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 12px 15px; text-align: left; font-size: 14px; border-bottom: 1px solid var(--gray-100); }
+    th {
+      background: var(--gray-50);
+      font-weight: 600; color: var(--gray-700);
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--gray-50); }
+    .empty-row { text-align: center; padding: 56px; color: var(--gray-400); font-size: 15px; }
+
+    /* Tags */
+    .tag {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 8px; font-size: 13px;
+    }
+    .tag-item { background: var(--primary-bg); color: var(--primary); }
+    .tag-dept { background: var(--success-bg); color: var(--success); }
+    .tag .del { cursor: pointer; opacity: 0.55; font-size: 16px; line-height: 1; }
+    .tag .del:hover { opacity: 1; }
+    .tag-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 18px; }
+
+    /* QR */
+    .qr-section {
+      background: white; border-radius: var(--radius);
+      padding: 30px 24px; margin-top: 18px;
+      box-shadow: var(--shadow); text-align: center;
+    }
+    .qr-section h3 { font-size: 16px; margin-bottom: 6px; }
+    .qr-section > p { color: var(--gray-500); font-size: 13px; margin-bottom: 18px; }
+    .qr-main {
+      display: inline-block; padding: 18px;
+      background: var(--gray-50); border-radius: 16px;
+      border: 1px solid var(--gray-200);
+    }
+    #qrcode { width: 200px; height: 200px; display: flex; align-items: center; justify-content: center; }
+    #qrcode img, #qrcode canvas { max-width: 100%; max-height: 100%; }
+    .qr-title { font-size: 15px; font-weight: 600; margin-top: 11px; }
+    .qr-desc { font-size: 12px; color: var(--gray-500); margin-top: 3px; }
+    .qr-url { font-size: 11px; color: var(--gray-400); margin-top: 8px; word-break: break-all; max-width: 300px; margin-left: auto; margin-right: auto; }
+    .qr-actions { margin-top: 18px; display: flex; gap: 10px; justify-content: center; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.4); z-index: 200;
+      align-items: center; justify-content: center;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: white; border-radius: 20px;
+      padding: 30px 26px; width: 90%; max-width: 380px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+    }
+    .modal h3 { font-size: 17px; margin-bottom: 18px; }
+    .modal input {
+      width: 100%; padding: 12px 15px;
+      border: 1.5px solid var(--gray-200); border-radius: 10px;
+      font-size: 15px; margin-bottom: 14px;
+    }
+    .modal input:focus { outline: none; border-color: var(--primary); }
+    .modal-btns { display: flex; gap: 9px; justify-content: flex-end; }
+
+    @media (max-width: 600px) {
+      .stats { grid-template-columns: repeat(3,1fr); gap: 10px; }
+      .stat-card .number { font-size: 26px; }
+      .toolbar input, .toolbar select { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1><span>📊</span> 领用管理后台</h1>
+  <a href="/apply" class="back-link">← 返回领用</a>
+</div>
+
+<div class="container">
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="number" id="statTotal">--</div>
+      <div class="label">总记录数</div>
+    </div>
+    <div class="stat-card">
+      <div class="number" id="statToday">--</div>
+      <div class="label">今日提交</div>
+    </div>
+    <div class="stat-card">
+      <div class="number" id="statMonth">--</div>
+      <div class="label">本月提交</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="records">📋 领用记录</button>
+    <button class="tab" data-tab="items">📦 物品管理</button>
+    <button class="tab" data-tab="departments">🏢 部门管理</button>
+  </div>
+
+  <!-- 领用记录 -->
+  <div id="recordsPanel" class="panel active">
+    <div class="panel-card">
+      <div class="toolbar">
+        <input type="date" id="startDate">
+        <span style="color:var(--gray-500);font-size:12px;">至</span>
+        <input type="date" id="endDate">
+        <input type="text" id="filterItem" placeholder="物品名称" style="width:120px;">
+        <input type="text" id="filterDept" placeholder="部门" style="width:120px;">
+        <input type="text" id="filterPerson" placeholder="领用人" style="width:105px;">
+        <button class="btn btn-primary" onclick="loadRecords()">🔍 查询</button>
+        <button class="btn btn-success" onclick="exportExcel()">📥 导出</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>日期</th><th>品名</th><th>数量</th><th>单位</th>
+              <th>部门</th><th>领用人</th><th>备注</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTable">
+            <tr><td colspan="7" class="empty-row">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 物品管理 -->
+  <div id="itemsPanel" class="panel">
+    <div class="panel-card">
+      <div class="toolbar">
+        <input type="text" id="newItemName" placeholder="输入物品名称">
+        <button class="btn btn-primary" onclick="addItem()">+ 添加物品</button>
+      </div>
+      <div class="tag-list" id="itemsList"></div>
+    </div>
+
+    <div class="qr-section">
+      <h3>📱 员工扫码领用</h3>
+      <p>微信 / 支付宝扫一扫，快速填写领用申请</p>
+      <div class="qr-main">
+        <div id="qrcode"></div>
+        <div class="qr-title">办公用品领用</div>
+        <div class="qr-desc">扫码填写领用申请</div>
+        <div class="qr-url" id="qrUrl" style="display:none"></div>
+      </div>
+      <div class="qr-actions">
+        <button class="btn btn-outline" onclick="printQR()">🖨️ 打印</button>
+        <button class="btn btn-primary" onclick="downloadQR()">💾 下载</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 部门管理 -->
+  <div id="departmentsPanel" class="panel">
+    <div class="panel-card">
+      <div class="toolbar">
+        <input type="text" id="newDeptName" placeholder="输入部门名称">
+        <button class="btn btn-primary" onclick="addDept()">+ 添加部门</button>
+      </div>
+      <div class="tag-list" id="deptList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3 id="modalTitle">修改名称</h3>
+    <input type="text" id="modalInput" placeholder="请输入名称">
+    <input type="hidden" id="modalId">
+    <input type="hidden" id="modalType">
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" onclick="confirmEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdmirror.com/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+(function init() {
+  var today = new Date().toISOString().split('T')[0];
+  var yearStart = new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0];
+  document.getElementById('endDate').value = today;
+  document.getElementById('startDate').value = yearStart;
+
+  loadStats();
+  loadRecords();
+  initQR();
+
+  document.querySelectorAll('.tab').forEach(function(tab) {
+    tab.addEventListener('click', function() {
+      document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+      document.querySelectorAll('.panel').forEach(function(p){ p.classList.remove('active'); });
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.tab + 'Panel').classList.add('active');
+      if (tab.dataset.tab === 'items') loadItems();
+      if (tab.dataset.tab === 'departments') loadDepartments();
+    });
+  });
+})();
+
+async function loadStats() {
+  try {
+    var r = await fetch('/api/stats');
+    var d = await r.json();
+    document.getElementById('statTotal').textContent = d.total;
+    document.getElementById('statToday').textContent = d.today;
+    document.getElementById('statMonth').textContent = d.month;
+  } catch(e) { console.error(e); }
+}
+
+async function loadRecords() {
+  var params = [];
+  var s = document.getElementById('startDate').value;
+  var e = document.getElementById('endDate').value;
+  var fi = document.getElementById('filterItem').value;
+  var fd = document.getElementById('filterDept').value;
+  var fp = document.getElementById('filterPerson').value;
+  if (s) params.push('start_date=' + encodeURIComponent(s));
+  if (e) params.push('end_date=' + encodeURIComponent(e));
+  if (fi) params.push('item_name=' + encodeURIComponent(fi));
+  if (fd) params.push('department=' + encodeURIComponent(fd));
+  if (fp) params.push('person=' + encodeURIComponent(fp));
+  var url = '/api/records' + (params.length ? '?' + params.join('&') : '');
+
+  var res = await fetch(url);
+  var data = await res.json();
+  var tbody = document.getElementById('recordsTable');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-row">暂无记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(function(r) {
+    return '<tr><td>' + r.date + '</td><td>' + r.item_name + '</td><td>' + r.quantity + '</td><td>' + (r.unit||'个') + '</td><td>' + (r.department||'-') + '</td><td>' + r.person + '</td><td>' + (r.remark||'-') + '</td></tr>';
+  }).join('');
+}
+
+function exportExcel() {
+  var params = [];
+  var s = document.getElementById('startDate').value;
+  var e = document.getElementById('endDate').value;
+  if (s) params.push('start_date=' + encodeURIComponent(s));
+  if (e) params.push('end_date=' + encodeURIComponent(e));
+  window.open('/api/export' + (params.length ? '?' + params.join('&') : ''));
+}
+
+async function loadItems() {
+  var res = await fetch('/api/items');
+  var data = await res.json();
+  document.getElementById('itemsList').innerHTML = data.map(function(item) {
+    return '<span class="tag tag-item">' + item.name + '<span class="del" onclick="editItem(' + item.id + ', \'' + item.name.replace(/'/g,"\\'") + '\')">✏️</span><span class="del" onclick="deleteItem(' + item.id + ')">×</span></span>';
+  }).join('');
+}
+
+async function addItem() {
+  var name = document.getElementById('newItemName').value.trim();
+  if (!name) { alert('请输入物品名称'); return; }
+  await fetch('/api/items', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name })
+  });
+  document.getElementById('newItemName').value = '';
+  loadItems();
+}
+
+async function deleteItem(id) {
+  if (!confirm('确定删除该物品？')) return;
+  await fetch('/api/items?id=' + id, { method: 'DELETE' });
+  loadItems();
+}
+
+async function loadDepartments() {
+  var res = await fetch('/api/departments');
+  var data = await res.json();
+  document.getElementById('deptList').innerHTML = data.map(function(d) {
+    return '<span class="tag tag-dept">' + d.name + '<span class="del" onclick="editDept(' + d.id + ',\'' + d.name.replace(/'/g,"\\'") + '\')">✏️</span><span class="del" onclick="deleteDept(' + d.id + ')">×</span></span>';
+  }).join('');
+}
+
+async function addDept() {
+  var name = document.getElementById('newDeptName').value.trim();
+  if (!name) { alert('请输入部门名称'); return; }
+  await fetch('/api/departments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name })
+  });
+  document.getElementById('newDeptName').value = '';
+  loadDepartments();
+}
+
+function editItem(id, oldName) {
+  document.getElementById('modalId').value = id;
+  document.getElementById('modalInput').value = oldName;
+  document.getElementById('modalTitle').textContent = '修改物品名称';
+  document.getElementById('modalType').value = 'item';
+  document.getElementById('editModal').classList.add('show');
+}
+
+function editDept(id, oldName) {
+  document.getElementById('modalId').value = id;
+  document.getElementById('modalInput').value = oldName;
+  document.getElementById('modalTitle').textContent = '修改部门名称';
+  document.getElementById('modalType').value = 'dept';
+  document.getElementById('editModal').classList.add('show');
+}
+
+async function confirmEdit() {
+  var id = document.getElementById('modalId').value;
+  var name = document.getElementById('modalInput').value.trim();
+  var type = document.getElementById('modalType').value;
+  if (!name) { alert('名称不能为空'); return; }
+  if (type === 'item') {
+    await fetch('/api/items?id=' + id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name })
+    });
+    closeModal();
+    loadItems();
+  } else {
+    await fetch('/api/departments?id=' + id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name })
+    });
+    closeModal();
+    loadDepartments();
+  }
+}
+
+function closeModal() {
+  document.getElementById('editModal').classList.remove('show');
+}
+
+async function deleteDept(id) {
+  if (!confirm('确定删除该部门？')) return;
+  await fetch('/api/departments?id=' + id, { method: 'DELETE' });
+  loadDepartments();
+}
+
+function initQR() {
+  var baseUrl = window.location.protocol + '//' + window.location.host + '/apply';
+  document.getElementById('qrUrl').textContent = baseUrl;
+  new QRCode(document.getElementById('qrcode'), {
+    text: baseUrl,
+    width: 200, height: 200,
+    colorDark: '#000000', colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M
+  });
+}
+
+function printQR() {
+  var img = document.querySelector('#qrcode img');
+  if (!img) return;
+  var w = window.open('', '_blank');
+  w.document.write('<html><head><title>打印二维码</title><style>body{text-align:center;padding:40px;font-family:sans-serif;}img{width:300px;height:300px;}h2{margin-top:20px;}p{color:#666;}</style></head><body><img src="' + img.src + '" /><h2>办公用品领用</h2><p>微信/支付宝扫码填写</p><script>window.onload=function(){window.print();}<\/script></body></html>');
+  w.document.close();
+}
+
+function downloadQR() {
+  var img = document.querySelector('#qrcode img');
+  if (!img) return;
+  var a = document.createElement('a');
+  a.download = '办公用品领用二维码.png';
+  a.href = img.src;
+  a.click();
+}
+</script>
+</body>
+</html>

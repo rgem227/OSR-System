@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>归还处理</title>
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-light: #818cf8;
+      --primary-bg: #eef2ff;
+      --success: #10b981;
+      --success-bg: #d1fae5;
+      --warning: #f59e0b;
+      --warning-bg: #fef3c7;
+      --danger: #ef4444;
+      --danger-bg: #fee2e2;
+      --gray-50: #f9fafb;
+      --gray-100: #f3f4f6;
+      --gray-200: #e5e7eb;
+      --gray-300: #d1d5db;
+      --gray-500: #6b7280;
+      --gray-700: #374151;
+      --gray-900: #111827;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--gray-50);
+      color: var(--gray-900);
+      min-height: 100vh;
+    }
+    .header {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      color: white;
+      padding: 38px 22px 52px;
+      text-align: center;
+    }
+    .header-icon {
+      width: 66px;
+      height: 66px;
+      margin: 0 auto 14px;
+      border-radius: 18px;
+      background: rgba(255,255,255,0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+    }
+    .header h1 { font-size: 22px; margin-bottom: 4px; }
+    .header p { font-size: 14px; opacity: 0.86; }
+    .card {
+      background: white;
+      border-radius: 20px 20px 0 0;
+      margin-top: -28px;
+      padding: 26px 18px 36px;
+      box-shadow: 0 -4px 30px rgba(0,0,0,0.07);
+      position: relative;
+    }
+    .info-box {
+      background: var(--gray-50);
+      border: 1px solid var(--gray-200);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 12px;
+    }
+    .field {
+      padding: 10px 12px;
+      background: white;
+      border: 1px solid var(--gray-100);
+      border-radius: 12px;
+    }
+    .field .k { font-size: 12px; color: var(--gray-500); margin-bottom: 4px; }
+    .field .v { font-size: 15px; font-weight: 600; color: var(--gray-900); word-break: break-all; }
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .badge.pending { background: var(--warning-bg); color: #92400e; }
+    .badge.returned { background: var(--success-bg); color: var(--success); }
+    .badge.lost { background: var(--danger-bg); color: var(--danger); }
+    .badge.none { background: var(--gray-100); color: var(--gray-500); }
+    .action-box {
+      margin-top: 18px;
+      display: grid;
+      gap: 10px;
+    }
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 15px 16px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: white; }
+    .btn-success { background: var(--success); color: white; }
+    .btn-danger { background: var(--danger); color: white; }
+    .btn-muted { background: var(--gray-100); color: var(--gray-700); }
+    .btn:disabled { background: var(--gray-300); cursor: not-allowed; }
+    .remark-box {
+      margin-top: 10px;
+      display: none;
+    }
+    .remark-box.show { display: block; }
+    .remark-box textarea {
+      width: 100%;
+      min-height: 96px;
+      border: 1.5px solid var(--gray-200);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 15px;
+      resize: vertical;
+    }
+    .remark-box textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-bg);
+    }
+    .success-page { display: none; text-align: center; padding: 22px 0 8px; }
+    .success-page.show { display: block; }
+    .success-icon {
+      width: 76px;
+      height: 76px;
+      margin: 0 auto 16px;
+      border-radius: 50%;
+      background: var(--success-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+    }
+    .success-page h2 { font-size: 21px; color: var(--success); margin-bottom: 8px; }
+    .success-page p { color: var(--gray-500); font-size: 14px; margin-bottom: 22px; }
+    .toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-120px);
+      background: var(--gray-900);
+      color: white;
+      padding: 11px 20px;
+      border-radius: 12px;
+      font-size: 14px;
+      z-index: 9999;
+      transition: transform 0.3s ease;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.err { background: var(--danger); }
+    .empty {
+      text-align: center;
+      color: var(--gray-500);
+      padding: 34px 12px;
+    }
+    @media (max-width: 520px) {
+      .info-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">↩</div>
+  <h1>归还处理</h1>
+  <p>扫码后确认归还或丢失</p>
+</div>
+
+<div class="card">
+  <div class="success-page" id="successPage">
+    <div class="success-icon">✅</div>
+    <h2 id="successTitle">处理成功</h2>
+    <p id="successDesc">记录已完成处理</p>
+  </div>
+
+  <div id="contentPage">
+    <div class="status-line">
+      <span class="badge none" id="statusBadge">加载中</span>
+      <span style="color:var(--gray-500);font-size:13px;" id="statusHint">请稍候</span>
+    </div>
+
+    <div class="info-box">
+      <div class="info-grid">
+        <div class="field"><div class="k">领用日期</div><div class="v" id="issueDate">--</div></div>
+        <div class="field"><div class="k">归还日期</div><div class="v" id="returnDate">--</div></div>
+        <div class="field"><div class="k">品名</div><div class="v" id="itemName">--</div></div>
+        <div class="field"><div class="k">数量 / 单位</div><div class="v" id="qtyUnit">--</div></div>
+        <div class="field"><div class="k">部门</div><div class="v" id="department">--</div></div>
+        <div class="field"><div class="k">领用人</div><div class="v" id="person">--</div></div>
+      </div>
+    </div>
+
+    <div class="action-box">
+      <button class="btn btn-success" id="returnBtn" onclick="submitAction('returned')">确认归还</button>
+      <button class="btn btn-danger" id="lostBtn" onclick="toggleLostRemark(true)">标记丢失</button>
+    </div>
+
+    <div class="remark-box" id="remarkBox">
+      <textarea id="remarkInput" placeholder="丢失备注"></textarea>
+      <div class="action-box" style="margin-top:10px;">
+        <button class="btn btn-primary" onclick="submitAction('lost')">提交丢失说明</button>
+        <button class="btn btn-muted" onclick="toggleLostRemark(false)">取消</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var TOKEN = {{ token|tojson }};
+var CURRENT = null;
+
+(function init() {
+  loadRecord();
+})();
+
+function escapeHtml(text) {
+  return String(text == null ? '' : text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function toast(msg, isErr) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast' + (isErr ? ' err' : '');
+  setTimeout(function(){ t.classList.add('show'); }, 10);
+  setTimeout(function(){ t.classList.remove('show'); }, 2800);
+}
+
+function setBadge(status) {
+  var badge = document.getElementById('statusBadge');
+  var hint = document.getElementById('statusHint');
+  badge.className = 'badge ' + (status || 'none');
+  if (status === 'pending') {
+    badge.textContent = '待归还';
+    hint.textContent = '请选择归还或丢失';
+  } else if (status === 'returned') {
+    badge.textContent = '已归还';
+    hint.textContent = '该记录已处理完成';
+  } else if (status === 'lost') {
+    badge.textContent = '丢失';
+    hint.textContent = '该记录已处理完成';
+  } else {
+    badge.textContent = '未启用';
+    hint.textContent = '该记录不需要归还';
+  }
+}
+
+async function loadRecord() {
+  try {
+    var res = await fetch('/api/returns/' + encodeURIComponent(TOKEN));
+    var data = await res.json();
+    if (!res.ok) {
+      toast(data.error || '二维码无效', true);
+      document.getElementById('contentPage').innerHTML = '<div class="empty">' + escapeHtml(data.error || '二维码无效') + '</div>';
+      return;
+    }
+    CURRENT = data;
+    document.getElementById('issueDate').textContent = data.date || '--';
+    document.getElementById('returnDate').textContent = data.returned_at ? data.returned_at : '--';
+    document.getElementById('itemName').textContent = data.item_name || '--';
+    document.getElementById('qtyUnit').textContent = (data.quantity || '--') + ' / ' + (data.unit || '个');
+    document.getElementById('department').textContent = data.department || '--';
+    document.getElementById('person').textContent = data.person || '--';
+    setBadge(data.return_status);
+    if (data.return_status !== 'pending') {
+      document.getElementById('returnBtn').disabled = true;
+      document.getElementById('lostBtn').disabled = true;
+      document.getElementById('remarkBox').classList.remove('show');
+    }
+  } catch (e) {
+    toast('网络错误', true);
+  }
+}
+
+function toggleLostRemark(show) {
+  var box = document.getElementById('remarkBox');
+  if (show) {
+    box.classList.add('show');
+    document.getElementById('remarkInput').focus();
+  } else {
+    box.classList.remove('show');
+    document.getElementById('remarkInput').value = '';
+  }
+}
+
+async function submitAction(action) {
+  if (!CURRENT || CURRENT.return_status !== 'pending') return;
+  var remark = document.getElementById('remarkInput').value.trim();
+  if (action === 'lost' && !remark) {
+    toast('丢失时必须填写备注', true);
+    return;
+  }
+  try {
+    var res = await fetch('/api/returns/' + encodeURIComponent(TOKEN), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: action, remark: remark })
+    });
+    var result = await res.json();
+    if (!res.ok) {
+      toast(result.error || '处理失败', true);
+      return;
+    }
+    document.getElementById('contentPage').style.display = 'none';
+    document.getElementById('successPage').classList.add('show');
+    document.getElementById('successTitle').textContent = action === 'returned' ? '归还成功' : '丢失已登记';
+    document.getElementById('successDesc').textContent = action === 'returned' ? '库存已自动回补' : '库存保持不变';
+  } catch (e) {
+    toast('网络错误', true);
+  }
+}
+</script>
+</body>
+</html>

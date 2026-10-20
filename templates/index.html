@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>办公用品领用</title>
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-light: #818cf8;
+      --primary-bg: #eef2ff;
+      --success: #10b981;
+      --success-bg: #d1fae5;
+      --danger: #ef4444;
+      --gray-50: #f9fafb;
+      --gray-100: #f3f4f6;
+      --gray-200: #e5e7eb;
+      --gray-300: #d1d5db;
+      --gray-500: #6b7280;
+      --gray-700: #374151;
+      --gray-900: #111827;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--gray-50);
+      color: var(--gray-900);
+      min-height: 100vh;
+    }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      color: white;
+      padding: 44px 24px 56px;
+      text-align: center;
+    }
+    .header-icon {
+      width: 68px; height: 68px;
+      background: rgba(255,255,255,0.18);
+      border-radius: 18px;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 14px; font-size: 34px;
+    }
+    .header h1 { font-size: 23px; font-weight: 700; margin-bottom: 4px; }
+    .header p { font-size: 14px; opacity: 0.85; }
+
+    /* Card */
+    .card {
+      background: white;
+      border-radius: 20px 20px 0 0;
+      margin-top: -32px;
+      padding: 30px 22px 40px;
+      position: relative; z-index: 10;
+      box-shadow: 0 -4px 32px rgba(0,0,0,0.07);
+    }
+
+    /* Form */
+    .form-item { margin-bottom: 20px; }
+    .form-item label {
+      display: flex; align-items: center; gap: 5px;
+      font-size: 14px; font-weight: 600; color: var(--gray-700);
+      margin-bottom: 8px;
+    }
+    .form-item label .req { color: var(--danger); }
+    .form-item input, .form-item select {
+      width: 100%; padding: 13px 15px;
+      border: 1.5px solid var(--gray-200);
+      border-radius: 12px; font-size: 16px; color: var(--gray-900);
+      background: white;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      -webkit-appearance: none;
+    }
+    .form-item input:focus, .form-item select:focus {
+      outline: none; border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-bg);
+    }
+    .form-item input::placeholder { color: var(--gray-300); }
+
+    .input-row { display: flex; gap: 10px; }
+    .input-row > *:first-child { flex: 1; }
+    .input-row > *:last-child { width: 90px; }
+
+    /* Quick items */
+    .quick-items { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-top: 8px; }
+    .quick-item {
+      padding: 9px 6px;
+      background: var(--primary-bg);
+      border: 1.5px solid transparent;
+      border-radius: 10px;
+      text-align: center; font-size: 13px; color: var(--primary);
+      cursor: pointer; transition: all 0.15s;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .quick-item:hover, .quick-item:active {
+      border-color: var(--primary); background: white;
+    }
+
+    /* Dept dropdown */
+    .dept-wrap { position: relative; }
+    .dept-dropdown {
+      position: absolute; top: calc(100% + 5px); left: 0; right: 0;
+      background: white;
+      border: 1.5px solid var(--gray-200);
+      border-radius: 12px;
+      max-height: 220px; overflow-y: auto;
+      z-index: 100; display: none;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.12);
+    }
+    .dept-dropdown.active { display: block; }
+    .dept-option { padding: 12px 16px; cursor: pointer; font-size: 15px; }
+    .dept-option:hover { background: var(--gray-50); }
+    .dept-option.no-match { color: var(--gray-500); cursor: default; }
+
+    /* Submit */
+    .btn-submit {
+      width: 100%; padding: 16px;
+      background: linear-gradient(135deg, var(--primary), var(--primary-light));
+      color: white; border: none;
+      border-radius: 14px; font-size: 17px; font-weight: 700;
+      cursor: pointer; margin-top: 6px;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn-submit:active { transform: scale(0.985); }
+    .btn-submit:disabled { background: var(--gray-300); cursor: not-allowed; }
+
+    /* Success */
+    .success-page { display: none; text-align: center; padding: 20px 0; }
+    .success-page.show { display: block; }
+    .success-icon {
+      width: 76px; height: 76px;
+      background: var(--success-bg);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 18px; font-size: 38px;
+    }
+    .success-page h2 { font-size: 21px; color: var(--success); margin-bottom: 8px; }
+    .success-page p { color: var(--gray-500); font-size: 14px; margin-bottom: 28px; }
+    .btn-continue {
+      padding: 13px 44px;
+      background: var(--primary); color: white; border: none;
+      border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer;
+    }
+
+    /* Admin */
+    .admin-link {
+      text-align: center; margin-top: 22px;
+      padding-top: 18px; border-top: 1px solid var(--gray-100);
+    }
+    .admin-link a { color: var(--gray-400); font-size: 13px; text-decoration: none; }
+    .admin-link a:hover { color: var(--primary); }
+
+    /* Toast */
+    .toast {
+      position: fixed; top: 18px; left: 50%;
+      transform: translateX(-50%) translateY(-120px);
+      background: var(--gray-900); color: white;
+      padding: 11px 24px; border-radius: 12px;
+      font-size: 14px; z-index: 9999;
+      transition: transform 0.3s ease;
+      white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.err { background: var(--danger); }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">📦</div>
+  <h1>办公用品领用</h1>
+  <p>快捷申领 · 轻松管理</p>
+</div>
+
+<div class="card">
+  <form id="applyForm" onsubmit="handleSubmit(event)">
+    <div class="success-page" id="successPage">
+      <div class="success-icon">✅</div>
+      <h2>提交成功！</h2>
+      <p>您的领用申请已提交，请等待审核</p>
+      <button type="button" class="btn-continue" onclick="resetForm()">继续领用</button>
+    </div>
+
+    <div id="formPage">
+      <div class="form-item">
+        <label>领用日期 <span class="req">*</span></label>
+        <input type="date" id="date" required>
+      </div>
+
+      <div class="form-item">
+        <label>物品名称 <span class="req">*</span></label>
+        <div class="dept-wrap" id="itemWrap">
+          <input type="text" id="itemName" placeholder="输入关键词搜索物品" autocomplete="off" required>
+          <div class="dept-dropdown" id="itemDropdown"></div>
+        </div>
+      </div>
+
+      <div class="form-item">
+        <label>数量 / 单位 <span class="req">*</span></label>
+        <div class="input-row">
+          <input type="number" id="quantity" min="1" value="1" required>
+          <input type="text" id="unit" value="个" placeholder="单位">
+        </div>
+      </div>
+
+      <div class="form-item">
+        <label>所属部门 <span class="req">*</span></label>
+        <div class="dept-wrap">
+          <input type="text" id="department" placeholder="输入关键词搜索部门" autocomplete="off" required>
+          <div class="dept-dropdown" id="deptDropdown"></div>
+        </div>
+      </div>
+
+      <div class="form-item">
+        <label>领用人 <span class="req">*</span></label>
+        <input type="text" id="person" placeholder="请输入您的姓名" required>
+      </div>
+
+      <div class="form-item">
+        <label>备注</label>
+        <input type="text" id="remark" placeholder="可选补充说明">
+      </div>
+
+      <button type="submit" class="btn-submit" id="submitBtn">提交领用申请</button>
+    </div>
+  </form>
+
+  <div class="admin-link" style="display:none">
+    <a href="/">← 管理后台</a>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+function escapeHtml(text) {
+  return String(text == null ? '' : text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function decodeOptionValue(value) {
+  try { return decodeURIComponent(value); } catch (e) { return value; }
+}
+
+(function init() {
+  document.getElementById('date').value = new Date().toISOString().split('T')[0];
+  loadDepartments();
+  loadItems();
+})();
+
+async function loadDepartments() {
+  var res = await fetch('/api/departments');
+  var data = await res.json();
+  window._DEPARTMENTS = data.map(function(d){ return d.name; });
+  bindDeptEvents();
+}
+
+async function loadItems() {
+  var res = await fetch('/api/items');
+  var data = await res.json();
+  window._ITEMS = data.map(function(item){ return item.name; });
+  bindItemEvents();
+}
+
+function bindItemEvents() {
+  var input = document.getElementById('itemName');
+  var dropdown = document.getElementById('itemDropdown');
+  input.addEventListener('focus', function(){ showItem(input.value); });
+  input.addEventListener('input', function(){ showItem(input.value); });
+  document.addEventListener('click', function(e){
+    if (!e.target.closest('#itemWrap')) dropdown.classList.remove('active');
+  });
+}
+
+function showItem(filter) {
+  var dropdown = document.getElementById('itemDropdown');
+  var filtered = window._ITEMS.filter(function(name){
+    return name.toLowerCase().indexOf(filter.toLowerCase()) !== -1;
+  });
+  if (filtered.length === 0) {
+    dropdown.innerHTML = '<div class="dept-option no-match">无匹配物品</div>';
+  } else {
+    dropdown.innerHTML = filtered.map(function(name){
+      return '<div class="dept-option" data-v="' + encodeURIComponent(name) + '">' + escapeHtml(name) + '</div>';
+    }).join('');
+    dropdown.querySelectorAll('.dept-option[data-v]').forEach(function(opt){
+      opt.onclick = function(){
+        document.getElementById('itemName').value = decodeOptionValue(opt.dataset.v);
+        dropdown.classList.remove('active');
+      };
+    });
+  }
+  dropdown.classList.add('active');
+}
+
+function bindDeptEvents() {
+  var input = document.getElementById('department');
+  var dropdown = document.getElementById('deptDropdown');
+  input.addEventListener('focus', function(){ showDept(input.value); });
+  input.addEventListener('input', function(){ showDept(input.value); });
+  document.addEventListener('click', function(e){
+    if (!e.target.closest('.dept-wrap')) dropdown.classList.remove('active');
+  });
+}
+
+function showDept(filter) {
+  var dropdown = document.getElementById('deptDropdown');
+  var filtered = window._DEPARTMENTS.filter(function(d){
+    return d.toLowerCase().indexOf(filter.toLowerCase()) !== -1;
+  });
+  if (filtered.length === 0) {
+    dropdown.innerHTML = '<div class="dept-option no-match">无匹配部门</div>';
+  } else {
+    dropdown.innerHTML = filtered.map(function(d){
+      return '<div class="dept-option" data-v="' + encodeURIComponent(d) + '">' + escapeHtml(d) + '</div>';
+    }).join('');
+    dropdown.querySelectorAll('.dept-option[data-v]').forEach(function(opt){
+      opt.onclick = function(){
+        document.getElementById('department').value = decodeOptionValue(opt.dataset.v);
+        dropdown.classList.remove('active');
+      };
+    });
+  }
+  dropdown.classList.add('active');
+}
+
+function toast(msg, isErr) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast' + (isErr ? ' err' : '');
+  setTimeout(function(){ t.classList.add('show'); }, 10);
+  setTimeout(function(){ t.classList.remove('show'); }, 3200);
+}
+
+async function handleSubmit(e) {
+  e.preventDefault();
+  var btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  btn.textContent = '提交中...';
+
+  var data = {
+    date:       document.getElementById('date').value,
+    item_name:  document.getElementById('itemName').value.trim(),
+    quantity:   document.getElementById('quantity').value,
+    unit:       document.getElementById('unit').value || '个',
+    department: document.getElementById('department').value,
+    person:     document.getElementById('person').value.trim(),
+    remark:     document.getElementById('remark').value.trim()
+  };
+
+  try {
+    var res = await fetch('/api/records', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    var result = await res.json();
+    if (res.ok) {
+      document.getElementById('formPage').style.display = 'none';
+      document.getElementById('successPage').classList.add('show');
+    } else {
+      toast(result.error || '提交失败', true);
+    }
+  } catch(e) {
+    toast('网络错误，请检查服务器连接', true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '提交领用申请';
+  }
+  return false;
+}
+
+function resetForm() {
+  document.getElementById('applyForm').reset();
+  document.getElementById('date').value = new Date().toISOString().split('T')[0];
+  document.getElementById('unit').value = '个';
+  document.getElementById('successPage').classList.remove('show');
+  document.getElementById('formPage').style.display = 'block';
+}
+</script>
+</body>
+</html>

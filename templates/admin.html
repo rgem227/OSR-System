@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>领用管理后台</title>
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-light: #818cf8;
+      --primary-bg: #eef2ff;
+      --success: #10b981;
+      --success-bg: #d1fae5;
+      --warning: #f59e0b;
+      --warning-bg: #fef3c7;
+      --danger: #ef4444;
+      --danger-bg: #fee2e2;
+      --gray-50: #f9fafb;
+      --gray-100: #f3f4f6;
+      --gray-200: #e5e7eb;
+      --gray-300: #d1d5db;
+      --gray-400: #9ca3af;
+      --gray-500: #6b7280;
+      --gray-700: #374151;
+      --gray-900: #111827;
+      --shadow: 0 2px 12px rgba(0,0,0,0.06);
+      --radius: 14px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--gray-100);
+      color: var(--gray-900);
+      min-height: 100vh;
+    }
+    .topbar {
+      background: white;
+      padding: 15px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .topbar h1 {
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .topbar h1 span { font-size: 22px; }
+    .back-link {
+      color: var(--gray-500);
+      text-decoration: none;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .back-link:hover { color: var(--primary); }
+    .container { max-width: 1180px; margin: 0 auto; padding: 20px 14px 28px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .stat-card {
+      background: white;
+      border-radius: var(--radius);
+      padding: 18px 16px;
+      text-align: center;
+      box-shadow: var(--shadow);
+      height: 96px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .stat-card .number {
+      font-size: 32px;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--primary), var(--primary-light));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .stat-card-list {
+      text-align: left;
+      height: 96px;
+      min-width: 0;
+    }
+    .stat-card-list .item-names {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 10px;
+      min-height: 34px;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      overflow-y: hidden;
+      color: var(--danger);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.35;
+      padding: 0 4px 2px;
+    }
+    .stat-card-list .item-names-track {
+      display: flex;
+      gap: 10px;
+      width: max-content;
+      will-change: transform;
+    }
+    .stat-card-list .item-names-group {
+      display: flex;
+      flex: 0 0 auto;
+      gap: 10px;
+    }
+    .stat-card-list .item-names-group span {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+    .stat-card-list .item-names.auto-scroll .item-names-track {
+      animation: warning-items-marquee var(--scroll-duration, 12s) linear infinite;
+    }
+    .stat-card-list:hover .item-names.auto-scroll .item-names-track {
+      animation-play-state: paused;
+    }
+    @keyframes warning-items-marquee {
+      from { transform: translateX(0); }
+      to { transform: translateX(var(--scroll-distance)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .stat-card-list .item-names.auto-scroll .item-names-track {
+        animation: none;
+      }
+    }
+    .stat-card-list .item-names.empty {
+      color: var(--gray-500);
+      font-weight: 600;
+    }
+    .stat-card .label { font-size: 12px; color: var(--gray-500); margin-top: 4px; font-weight: 500; }
+    .stat-card.tone-danger .number {
+      background: none;
+      -webkit-text-fill-color: var(--danger);
+      color: var(--danger);
+    }
+    .stat-card.tone-success .number {
+      background: none;
+      -webkit-text-fill-color: var(--success);
+      color: var(--success);
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      background: white;
+      padding: 7px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+    }
+    .tab {
+      flex: 1;
+      min-width: 92px;
+      padding: 11px 10px;
+      text-align: center;
+      border: none;
+      background: transparent;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--gray-500);
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .tab:hover { color: var(--primary); background: var(--primary-bg); }
+    .tab.active { background: var(--primary); color: white; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .panel-card {
+      background: white;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .toolbar {
+      padding: 15px 18px;
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      align-items: center;
+      border-bottom: 1px solid var(--gray-100);
+    }
+    .toolbar input, .toolbar select {
+      padding: 10px 13px;
+      border: 1.5px solid var(--gray-200);
+      border-radius: 10px;
+      font-size: 14px;
+      color: var(--gray-700);
+      background: white;
+      transition: border-color 0.2s;
+    }
+    .toolbar input:focus, .toolbar select:focus { outline: none; border-color: var(--primary); }
+    .btn {
+      padding: 10px 17px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-light); }
+    .btn-success { background: var(--success); color: white; }
+    .btn-success:hover { background: #059669; }
+    .btn-outline { background: white; border: 1.5px solid var(--gray-200); color: var(--gray-700); }
+    .btn-outline:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-danger { background: var(--danger-bg); color: var(--danger); border: 1.5px solid transparent; }
+    .btn-danger:hover { background: var(--danger); color: white; }
+    .btn-sm { padding: 6px 12px; font-size: 13px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    .records-table {
+      table-layout: fixed;
+      min-width: 800px;
+    }
+    .records-table th:nth-child(1),
+    .records-table td:nth-child(1) { width: 125px; }
+    .records-table th:nth-child(2),
+    .records-table td:nth-child(2) { width: 155px; }
+    .records-table td:nth-child(2) { overflow-wrap: anywhere; }
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
+      font-size: 14px;
+      border-bottom: 1px solid var(--gray-100);
+      vertical-align: middle;
+    }
+    th {
+      background: var(--gray-50);
+      font-weight: 600;
+      color: var(--gray-700);
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--gray-50); }
+    .inventory-warning td {
+      background: #fff1f2;
+    }
+    .inventory-warning td:first-child {
+      box-shadow: inset 4px 0 0 var(--danger);
+      color: #b91c1c;
+      font-weight: 700;
+    }
+    .inventory-warning:hover td {
+      background: #ffe4e6;
+    }
+    .empty-row { text-align: center; padding: 56px; color: var(--gray-400); font-size: 15px; }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      line-height: 1;
+    }
+    .tag-item { background: var(--primary-bg); color: var(--primary); }
+    .tag-dept { background: var(--success-bg); color: var(--success); }
+    .tag-return-pending { background: var(--warning-bg); color: #92400e; cursor: pointer; }
+    .tag-return-done { background: var(--success-bg); color: var(--success); }
+    .tag-return-lost { background: var(--danger-bg); color: var(--danger); }
+    .tag .del {
+      cursor: pointer;
+      opacity: 0.55;
+      font-size: 16px;
+      line-height: 1;
+    }
+    .tag .del:hover { opacity: 1; }
+    .tag-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 18px; }
+    .qr-section {
+      background: white;
+      border-radius: var(--radius);
+      padding: 30px 24px;
+      margin-top: 18px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .qr-section h3 { font-size: 16px; margin-bottom: 6px; }
+    .qr-section > p { color: var(--gray-500); font-size: 13px; margin-bottom: 18px; }
+    .qr-main {
+      display: inline-block;
+      padding: 18px;
+      background: var(--gray-50);
+      border-radius: 16px;
+      border: 1px solid var(--gray-200);
+    }
+    #qrcode { width: 200px; height: 200px; display: flex; align-items: center; justify-content: center; }
+    #qrcode img, #qrcode canvas { max-width: 100%; max-height: 100%; }
+    .qr-title { font-size: 15px; font-weight: 600; margin-top: 11px; }
+    .qr-desc { font-size: 12px; color: var(--gray-500); margin-top: 3px; }
+    .qr-url { font-size: 11px; color: var(--gray-400); margin-top: 8px; word-break: break-all; max-width: 300px; margin-left: auto; margin-right: auto; }
+    .qr-actions { margin-top: 18px; display: flex; gap: 10px; justify-content: center; }
+    .check-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--gray-700);
+      white-space: nowrap;
+    }
+    .stock-input {
+      width: 96px;
+      padding: 8px 10px;
+      border: 1.5px solid var(--gray-200);
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    .warn-input {
+      width: 92px;
+      padding: 8px 10px;
+      border: 1.5px solid var(--gray-200);
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    .stock-input:disabled {
+      background: var(--gray-100);
+      color: var(--gray-500);
+    }
+    .state-muted { color: var(--gray-500); font-size: 13px; }
+    .state-low { color: var(--warning); font-weight: 600; }
+    .state-alert { color: var(--danger); font-weight: 700; }
+    .inventory-readonly {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .inventory-values {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .inventory-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .record-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .row-pending td { background: #fffbeb; }
+    .row-returned td { background: #ecfdf5; }
+    .row-lost td { background: #fef2f2; }
+    .status-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .status-note.pending { background: var(--warning-bg); color: #92400e; }
+    .status-note.returned { background: var(--success-bg); color: var(--success); }
+    .status-note.lost { background: var(--danger-bg); color: var(--danger); }
+    .qr-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+    }
+    #returnQrCode { width: 220px; height: 220px; display: flex; align-items: center; justify-content: center; }
+    #returnQrCode img, #returnQrCode canvas { max-width: 100%; max-height: 100%; }
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: white;
+      border-radius: 18px;
+      padding: 28px 24px;
+      width: 92%;
+      max-width: 420px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+    }
+    .modal h3 { font-size: 17px; margin-bottom: 14px; }
+    .modal input, .modal textarea {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1.5px solid var(--gray-200);
+      border-radius: 10px;
+      font-size: 14px;
+      color: var(--gray-900);
+      margin-bottom: 12px;
+      background: white;
+    }
+    .modal textarea { min-height: 96px; resize: vertical; }
+    .modal input:focus, .modal textarea:focus { outline: none; border-color: var(--primary); }
+    .modal-btns { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+    .muted-line { color: var(--gray-500); font-size: 13px; line-height: 1.6; }
+    @media (max-width: 600px) {
+      .stats { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+      .stat-card .number { font-size: 26px; }
+      .toolbar input, .toolbar select { width: 100%; }
+      .tab { min-width: 84px; }
+      .table-wrap { overflow-x: scroll; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1><span>📊</span> 领用管理后台</h1>
+  <a href="/apply" class="back-link">← 返回领用</a>
+</div>
+
+<div class="container">
+  <div class="stats" id="statsGrid"></div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="records">📋 领用记录</button>
+    <button class="tab" data-tab="inventory">📦 库存维护</button>
+    <button class="tab" data-tab="returns">↩ 归还记录</button>
+    <button class="tab" data-tab="items">🏷 物品管理</button>
+    <button class="tab" data-tab="departments">🏢 部门管理</button>
+  </div>
+
+  <div id="recordsPanel" class="panel active">
+    <div class="panel-card">
+      <div class="toolbar">
+        <input type="date" id="startDate">
+        <span style="color:var(--gray-500);font-size:12px;">至</span>
+        <input type="date" id="endDate">
+        <input type="text" id="filterItem" placeholder="物品名称" style="width:120px;">
+        <input type="text" id="filterDept" placeholder="部门" style="width:120px;">
+        <input type="text" id="filterPerson" placeholder="领用人" style="width:105px;">
+        <button class="btn btn-primary" onclick="loadRecords()">🔍 查询</button>
+        <button class="btn btn-success" onclick="exportExcel()">📥 导出</button>
+      </div>
+      <div class="table-wrap">
+        <table class="records-table">
+          <thead>
+            <tr>
+              <th>日期</th><th>品名</th><th>数量</th><th>单位</th>
+              <th>部门</th><th>领用人</th><th>备注</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTable">
+            <tr><td colspan="7" class="empty-row">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="inventoryPanel" class="panel">
+    <div class="panel-card">
+      <div class="toolbar">
+        <span class="muted-line">只维护需要盘点的物品。库存为 0 或不足时，领用会被拒绝。</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>物品</th><th>库存管理</th><th>当前库存</th><th>预警值</th><th>需归还</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryTable">
+            <tr><td colspan="6" class="empty-row">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="returnsPanel" class="panel">
+    <div class="panel-card">
+      <div class="toolbar">
+        <input type="date" id="returnStartDate">
+        <span style="color:var(--gray-500);font-size:12px;">至</span>
+        <input type="date" id="returnEndDate">
+        <input type="text" id="filterReturnItem" placeholder="物品名称" style="width:120px;">
+        <input type="text" id="filterReturnDept" placeholder="部门" style="width:120px;">
+        <input type="text" id="filterReturnPerson" placeholder="领用人" style="width:105px;">
+        <button class="btn btn-primary" onclick="loadReturnRecords()">🔍 查询</button>
+        <button class="btn btn-success" onclick="exportReturnExcel()">📥 导出</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>结果</th><th>领用日期</th><th>品名</th><th>数量</th><th>单位</th>
+              <th>部门</th><th>领用人</th><th>归还日期</th><th>备注</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="returnsTable">
+            <tr><td colspan="10" class="empty-row">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="itemsPanel" class="panel">
+    <div class="panel-card">
+      <div class="toolbar">
+        <input type="text" id="newItemName" placeholder="输入物品名称">
+        <button class="btn btn-primary" onclick="addItem()">+ 添加物品</button>
+      </div>
+      <div class="tag-list" id="itemsList"></div>
+    </div>
+
+    <div class="qr-section">
+      <h3>📱 员工扫码领用</h3>
+      <p>微信 / 支付宝扫一扫，快速填写领用申请</p>
+      <div class="qr-main">
+        <div id="qrcode"></div>
+        <div class="qr-title">办公用品领用</div>
+        <div class="qr-desc">扫码填写领用申请</div>
+        <div class="qr-url" id="qrUrl" style="display:none"></div>
+      </div>
+      <div class="qr-actions">
+        <button class="btn btn-outline" onclick="printQR()">🖨️ 打印</button>
+        <button class="btn btn-primary" onclick="downloadQR()">💾 下载</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="departmentsPanel" class="panel">
+    <div class="panel-card">
+      <div class="toolbar">
+        <input type="text" id="newDeptName" placeholder="输入部门名称">
+        <button class="btn btn-primary" onclick="addDept()">+ 添加部门</button>
+      </div>
+      <div class="tag-list" id="deptList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3 id="modalTitle">修改名称</h3>
+    <input type="text" id="modalInput" placeholder="请输入名称">
+    <input type="hidden" id="modalId">
+    <input type="hidden" id="modalType">
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" onclick="confirmEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="qrModal">
+  <div class="modal">
+    <h3>归还二维码</h3>
+    <div class="qr-box">
+      <div id="returnQrCode"></div>
+      <div>
+        <div style="font-weight:600;margin-bottom:4px;" id="qrRecordTitle">待归还记录</div>
+        <div class="muted-line" id="qrRecordDesc"></div>
+      </div>
+    </div>
+    <input type="hidden" id="qrToken">
+    <div class="modal-btns" style="margin-top:16px;">
+      <button class="btn btn-outline" onclick="closeQrModal()">关闭</button>
+      <button class="btn btn-primary" onclick="openReturnPage()">打开归还页</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="remarkModal">
+  <div class="modal">
+    <h3>编辑归还备注</h3>
+    <input type="hidden" id="remarkId">
+    <textarea id="remarkInput" placeholder="请输入备注"></textarea>
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closeRemarkModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveReturnRemark()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="itemEditModal">
+  <div class="modal">
+    <h3 id="itemEditTitle">修改名称</h3>
+    <input type="text" id="itemEditInput" placeholder="请输入名称">
+    <input type="hidden" id="itemEditId">
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closeItemEditModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveItemName()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdmirror.com/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+function escapeHtml(text) {
+  return String(text == null ? '' : text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function decodeOptionValue(value) {
+  try { return decodeURIComponent(value); } catch (e) { return value; }
+}
+
+var inventoryEditingId = null;
+
+function labelForReturn(status) {
+  if (status === 'returned') return '<span class="status-note returned">已归还</span>';
+  if (status === 'lost') return '<span class="status-note lost">丢失</span>';
+  if (status === 'pending') return '<span class="status-note pending">待归还</span>';
+  return '';
+}
+
+(function init() {
+  var today = new Date().toISOString().split('T')[0];
+  var yearStart = new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0];
+  document.getElementById('endDate').value = today;
+  document.getElementById('startDate').value = yearStart;
+  document.getElementById('returnEndDate').value = today;
+  document.getElementById('returnStartDate').value = yearStart;
+
+  document.querySelectorAll('.tab').forEach(function(tab) {
+    tab.addEventListener('click', function() {
+      document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+      document.querySelectorAll('.panel').forEach(function(p){ p.classList.remove('active'); });
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.tab + 'Panel').classList.add('active');
+      loadPanel(tab.dataset.tab);
+    });
+  });
+
+  document.addEventListener('click', function(e) {
+    var el = e.target.closest('.js-return-qr');
+    if (!el) return;
+    openReturnQR(el.dataset.token, el.dataset.item, el.dataset.person, el.dataset.qty, e);
+  });
+
+  document.addEventListener('click', function(e) {
+    var el = e.target.closest('.js-edit-return-remark');
+    if (!el) return;
+    openRemarkModal(el.dataset.id, decodeOptionValue(el.dataset.remark || ''));
+  });
+
+  loadPanel('records');
+})();
+
+function loadPanel(tab) {
+  if (tab === 'records') {
+  loadStats('records');
+  loadRecords();
+  initQR();
+  } else if (tab === 'inventory') {
+    loadStats('inventory');
+    loadInventory();
+  } else if (tab === 'returns') {
+    loadStats('returns');
+    loadReturnRecords();
+  } else {
+    loadStats('records');
+    if (tab === 'items') loadItems();
+    if (tab === 'departments') loadDepartments();
+  }
+}
+
+async function loadStats(scope) {
+  try {
+    var r = await fetch('/api/stats?scope=' + encodeURIComponent(scope));
+    var d = await r.json();
+    var cards = d.cards || [];
+    document.getElementById('statsGrid').innerHTML = cards.map(function(card) {
+      var isItemList = card.type === 'item-list';
+      var cardClass = 'stat-card' + (card.tone ? ' tone-' + card.tone : '') + (isItemList ? ' stat-card-list' : '');
+      var valueHtml = isItemList
+        ? '<div class="item-names' + (card.value.length ? '' : ' empty') + '" data-item-names>' +
+            (card.value.length
+              ? '<div class="item-names-track">' +
+                  '<div class="item-names-group">' +
+                    card.value.map(function(name) { return '<span>' + escapeHtml(name) + '</span>'; }).join('') +
+                  '</div>' +
+                '</div>'
+              : '<div class="item-names-track"><div class="item-names-group"><span>暂无预警</span></div></div>') +
+          '</div>'
+        : '<div class="number">' + escapeHtml(card.value) + '</div>';
+      return '<div class="' + cardClass + '">' +
+        valueHtml +
+        '<div class="label">' + escapeHtml(card.label) + '</div>' +
+      '</div>';
+    }).join('');
+    setupWarningMarquees();
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function setupWarningMarquees() {
+  document.querySelectorAll('[data-item-names]').forEach(function(container) {
+    container.classList.remove('auto-scroll');
+    container.style.removeProperty('--scroll-distance');
+    container.style.removeProperty('--scroll-duration');
+
+    var track = container.querySelector('.item-names-track');
+    if (!track) return;
+
+    var groups = track.querySelectorAll('.item-names-group');
+    if (!groups.length) return;
+
+    Array.prototype.slice.call(groups, 1).forEach(function(node) {
+      node.remove();
+    });
+
+    var firstGroup = groups[0];
+    var distance = firstGroup.getBoundingClientRect().width + 10;
+    if (distance <= container.clientWidth) return;
+
+    var clone = firstGroup.cloneNode(true);
+    clone.setAttribute('aria-hidden', 'true');
+    track.appendChild(clone);
+    container.style.setProperty('--scroll-distance', '-' + distance + 'px');
+    container.style.setProperty('--scroll-duration', Math.max(10, distance / 18) + 's');
+    container.classList.add('auto-scroll');
+  });
+}
+
+var warningMarqueeResizeTimer = null;
+window.addEventListener('resize', function() {
+  clearTimeout(warningMarqueeResizeTimer);
+  warningMarqueeResizeTimer = setTimeout(setupWarningMarquees, 120);
+});
+
+async function loadRecords() {
+  var params = [];
+  var s = document.getElementById('startDate').value;
+  var e = document.getElementById('endDate').value;
+  var fi = document.getElementById('filterItem').value;
+  var fd = document.getElementById('filterDept').value;
+  var fp = document.getElementById('filterPerson').value;
+  if (s) params.push('start_date=' + encodeURIComponent(s));
+  if (e) params.push('end_date=' + encodeURIComponent(e));
+  if (fi) params.push('item_name=' + encodeURIComponent(fi));
+  if (fd) params.push('department=' + encodeURIComponent(fd));
+  if (fp) params.push('person=' + encodeURIComponent(fp));
+  var url = '/api/records' + (params.length ? '?' + params.join('&') : '');
+
+  var res = await fetch(url);
+  var data = await res.json();
+  var tbody = document.getElementById('recordsTable');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-row">暂无记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(function(r) {
+    var badge = '';
+    var rowClass = '';
+    if (r.return_status === 'pending' && r.return_token) {
+      badge = '<span class="tag tag-return-pending js-return-qr" ' +
+        'data-token="' + escapeHtml(r.return_token) + '" ' +
+        'data-item="' + escapeHtml(r.item_name) + '" ' +
+        'data-person="' + escapeHtml(r.person) + '" ' +
+        'data-qty="' + escapeHtml(r.quantity) + '">' +
+        '待归还</span>';
+      rowClass = 'row-pending';
+    } else if (r.return_status === 'returned') {
+      badge = '<span class="tag tag-return-done">已归还</span>';
+      rowClass = 'row-returned';
+    } else if (r.return_status === 'lost') {
+      badge = '<span class="tag tag-return-lost">丢失</span>';
+      rowClass = 'row-lost';
+    }
+    return '<tr class="' + rowClass + '">' +
+      '<td>' + escapeHtml(r.date) + '</td>' +
+      '<td><div class="record-cell"><span>' + escapeHtml(r.item_name) + '</span>' + badge + '</div></td>' +
+      '<td>' + escapeHtml(r.quantity) + '</td>' +
+      '<td>' + escapeHtml(r.unit || '个') + '</td>' +
+      '<td>' + escapeHtml(r.department || '-') + '</td>' +
+      '<td>' + escapeHtml(r.person) + '</td>' +
+      '<td>' + escapeHtml(r.remark || '-') + '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+function exportExcel() {
+  var params = [];
+  var s = document.getElementById('startDate').value;
+  var e = document.getElementById('endDate').value;
+  if (s) params.push('start_date=' + encodeURIComponent(s));
+  if (e) params.push('end_date=' + encodeURIComponent(e));
+  window.open('/api/export' + (params.length ? '?' + params.join('&') : ''));
+}
+
+async function loadInventory() {
+  var res = await fetch('/api/items');
+  var data = await res.json();
+  var tbody = document.getElementById('inventoryTable');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-row">暂无物品</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(function(item) {
+    var low = item.stock_enabled && item.warn_qty > 0 && item.stock_qty < item.warn_qty;
+    var editing = inventoryEditingId === item.id;
+    var stockLabel = item.stock_enabled ? '启用' : '停用';
+    var needReturnLabel = item.needs_return ? '需要' : '不需要';
+    var stockValue = item.stock_enabled ? item.stock_qty : '-';
+    var warnValue = item.stock_enabled ? (item.warn_qty || 0) : '-';
+    return '<tr class="' + (low ? 'inventory-warning' : '') + '">' +
+      '<td>' + escapeHtml(item.name) + '</td>' +
+      '<td>' + (editing
+        ? '<label class="check-wrap"><input type="checkbox" class="stock-enabled" data-id="' + item.id + '" ' + (item.stock_enabled ? 'checked' : '') + ' onchange="toggleStockInput(' + item.id + ')"><span>启用</span></label>'
+        : '<span class="inventory-readonly">' + stockLabel + '</span>') + '</td>' +
+      '<td>' + (editing
+        ? '<input type="number" min="0" class="stock-input" id="stockQty-' + item.id + '" value="' + item.stock_qty + '"' + (item.stock_enabled ? '' : ' disabled') + '>'
+        : '<span class="inventory-values"><span>' + escapeHtml(stockValue) + '</span>' + (low ? '<span class="state-alert">低于预警</span>' : '') + '</span>') + '</td>' +
+      '<td>' + (editing
+        ? '<input type="number" min="0" class="warn-input" id="warnQty-' + item.id + '" value="' + (item.warn_qty || 0) + '">'
+        : '<span>' + escapeHtml(warnValue) + '</span>') + '</td>' +
+      '<td>' + (editing
+        ? '<label class="check-wrap"><input type="checkbox" class="needs-return" data-id="' + item.id + '" ' + (item.needs_return ? 'checked' : '') + '><span>需要</span></label>'
+        : '<span class="inventory-readonly">' + needReturnLabel + '</span>') + '</td>' +
+      '<td>' + (editing
+        ? '<div class="inventory-actions"><button class="btn btn-primary btn-sm" onclick="saveInventory(' + item.id + ')">保存</button><button class="btn btn-outline btn-sm" onclick="cancelInventoryEdit()">取消</button></div>'
+        : '<button class="btn btn-outline btn-sm" onclick="startInventoryEdit(' + item.id + ')">编辑</button>') + '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+function toggleStockInput(id) {
+  var enabled = document.querySelector('.stock-enabled[data-id="' + id + '"]').checked;
+  document.getElementById('stockQty-' + id).disabled = !enabled;
+}
+
+function startInventoryEdit(id) {
+  inventoryEditingId = id;
+  loadInventory();
+}
+
+function cancelInventoryEdit() {
+  inventoryEditingId = null;
+  loadInventory();
+}
+
+async function saveInventory(id) {
+  var enabled = document.querySelector('.stock-enabled[data-id="' + id + '"]').checked;
+  var needsReturn = document.querySelector('.needs-return[data-id="' + id + '"]').checked;
+  var qtyInput = document.getElementById('stockQty-' + id);
+  var warnInput = document.getElementById('warnQty-' + id);
+  var stockQty = enabled ? Math.max(parseInt(qtyInput.value || '0', 10) || 0, 0) : 0;
+  var warnQty = Math.max(parseInt(warnInput.value || '0', 10) || 0, 0);
+  var res = await fetch('/api/items?id=' + id, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      stock_enabled: enabled ? 1 : 0,
+      stock_qty: stockQty,
+      warn_qty: warnQty,
+      needs_return: needsReturn ? 1 : 0
+    })
+  });
+  var result = await res.json();
+  if (!res.ok) {
+    alert(result.error || '保存失败');
+    loadInventory();
+    return;
+  }
+  inventoryEditingId = null;
+  loadInventory();
+  loadStats('inventory');
+}
+
+async function loadItems() {
+  var res = await fetch('/api/items');
+  var data = await res.json();
+  var list = document.getElementById('itemsList');
+  if (!data.length) {
+    list.innerHTML = '<div class="empty-row" style="width:100%;">暂无物品</div>';
+    return;
+  }
+  list.innerHTML = data.map(function(item) {
+    return '<span class="tag tag-item">' + escapeHtml(item.name) +
+      '<span class="del" onclick="editItem(' + item.id + ', ' + JSON.stringify(item.name) + ')">✏</span>' +
+      '<span class="del" onclick="deleteItem(' + item.id + ')">×</span></span>';
+  }).join('');
+}
+
+function initQR() {
+  var baseUrl = window.location.protocol + '//' + window.location.host + '/apply';
+  document.getElementById('qrUrl').textContent = baseUrl;
+  new QRCode(document.getElementById('qrcode'), {
+    text: baseUrl,
+    width: 200,
+    height: 200,
+    colorDark: '#000000',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M
+  });
+}
+
+function printQR() {
+  var img = document.querySelector('#qrcode img');
+  if (!img) return;
+  var w = window.open('', '_blank');
+  w.document.write('<html><head><title>打印二维码</title><style>body{text-align:center;padding:40px;font-family:sans-serif;}img{width:300px;height:300px;}h2{margin-top:20px;}p{color:#666;}</style></head><body><img src="' + img.src + '" /><h2>办公用品领用</h2><p>微信/支付宝扫码填写</p><script>window.onload=function(){window.print();}<\/script></body></html>');
+  w.document.close();
+}
+
+function downloadQR() {
+  var img = document.querySelector('#qrcode img');
+  if (!img) return;
+  var a = document.createElement('a');
+  a.download = '办公用品领用二维码.png';
+  a.href = img.src;
+  a.click();
+}
+
+async function addItem() {
+  var name = document.getElementById('newItemName').value.trim();
+  if (!name) { alert('请输入物品名称'); return; }
+  var res = await fetch('/api/items', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name })
+  });
+  var result = await res.json();
+  if (!res.ok) {
+    alert(result.error || '添加失败');
+    return;
+  }
+  document.getElementById('newItemName').value = '';
+  loadItems();
+  loadInventory();
+}
+
+async function deleteItem(id) {
+  if (!confirm('确定删除该物品？')) return;
+  var res = await fetch('/api/items?id=' + id, { method: 'DELETE' });
+  var result = await res.json();
+  if (!res.ok) {
+    alert(result.error || '删除失败');
+    return;
+  }
+  loadItems();
+  loadInventory();
+}
+
+function editItem(id, oldName) {
+  document.getElementById('itemEditId').value = id;
+  document.getElementById('itemEditInput').value = oldName;
+  document.getElementById('itemEditTitle').textContent = '修改物品名称';
+  document.getElementById('itemEditModal').classList.add('show');
+}
+
+function closeItemEditModal() {
+  document.getElementById('itemEditModal').classList.remove('show');
+}
+
+async function saveItemName() {
+  var id = document.getElementById('itemEditId').value;
+  var name = document.getElementById('itemEditInput').value.trim();
+  if (!name) { alert('名称不能为空'); return; }
+  var res = await fetch('/api/items?id=' + id, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name })
+  });
+  var result = await res.json();
+  if (!res.ok) {
+    alert(result.error || '保存失败');
+    return;
+  }
+  closeItemEditModal();
+  loadItems();
+  loadInventory();
+}
+
+function closeModal() {
+  document.getElementById('editModal').classList.remove('show');
+}
+
+function openReturnQR(token, itemName, person, quantity, ev) {
+  if (ev) ev.stopPropagation();
+  document.getElementById('qrToken').value = token;
+  document.getElementById('qrRecordTitle').textContent = itemName;
+  document.getElementById('qrRecordDesc').textContent = person + ' / 数量 ' + quantity + ' / 扫码后处理';
+  document.getElementById('qrModal').classList.add('show');
+  var box = document.getElementById('returnQrCode');
+  box.innerHTML = '';
+  try {
+    if (window.QRCode) {
+      new QRCode(box, {
+        text: window.location.origin + '/return/' + token,
+        width: 220,
+        height: 220,
+        colorDark: '#000000',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    } else {
+      box.innerHTML = '<div class="muted-line">二维码脚本未加载</div>';
+    }
+  } catch (err) {
+    box.innerHTML = '<div class="muted-line">二维码生成失败</div>';
+  }
+}
+
+function closeQrModal() {
+  document.getElementById('qrModal').classList.remove('show');
+}
+
+function openReturnPage() {
+  var token = document.getElementById('qrToken').value;
+  if (!token) return;
+  window.open('/return/' + token, '_blank');
+}
+
+async function loadReturnRecords() {
+  var params = [];
+  var s = document.getElementById('returnStartDate').value;
+  var e = document.getElementById('returnEndDate').value;
+  var fi = document.getElementById('filterReturnItem').value;
+  var fd = document.getElementById('filterReturnDept').value;
+  var fp = document.getElementById('filterReturnPerson').value;
+  if (s) params.push('start_date=' + encodeURIComponent(s));
+  if (e) params.push('end_date=' + encodeURIComponent(e));
+  if (fi) params.push('item_name=' + encodeURIComponent(fi));
+  if (fd) params.push('department=' + encodeURIComponent(fd));
+  if (fp) params.push('person=' + encodeURIComponent(fp));
+  var res = await fetch('/api/return-records' + (params.length ? '?' + params.join('&') : ''));
+  var data = await res.json();
+  var tbody = document.getElementById('returnsTable');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="10" class="empty-row">暂无归还记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(function(r) {
+    return '<tr>' +
+      '<td>' + labelForReturn(r.result) + '</td>' +
+      '<td>' + escapeHtml(r.issue_date) + '</td>' +
+      '<td>' + escapeHtml(r.item_name) + '</td>' +
+      '<td>' + escapeHtml(r.quantity) + '</td>' +
+      '<td>' + escapeHtml(r.unit || '个') + '</td>' +
+      '<td>' + escapeHtml(r.department || '-') + '</td>' +
+      '<td>' + escapeHtml(r.person) + '</td>' +
+      '<td>' + escapeHtml(r.return_date) + '</td>' +
+      '<td>' + escapeHtml(r.remark || '-') + '</td>' +
+      '<td><button class="btn btn-outline btn-sm js-edit-return-remark" data-id="' + escapeHtml(r.id) + '" data-remark="' + encodeURIComponent(r.remark || '') + '">编辑备注</button></td>' +
+    '</tr>';
+  }).join('');
+}
+
+function exportReturnExcel() {
+  var params = [];
+  var s = document.getElementById('returnStartDate').value;
+  var e = document.getElementById('returnEndDate').value;
+  var fi = document.getElementById('filterReturnItem').value;
+  var fd = document.getElementById('filterReturnDept').value;
+  var fp = document.getElementById('filterReturnPerson').value;
+  if (s) params.push('start_date=' + encodeURIComponent(s));
+  if (e) params.push('end_date=' + encodeURIComponent(e));
+  if (fi) params.push('item_name=' + encodeURIComponent(fi));
+  if (fd) params.push('department=' + encodeURIComponent(fd));
+  if (fp) params.push('person=' + encodeURIComponent(fp));
+  window.open('/api/return-export' + (params.length ? '?' + params.join('&') : ''));
+}
+
+function openRemarkModal(id, remark) {
+  document.getElementById('remarkId').value = id;
+  document.getElementById('remarkInput').value = remark;
+  document.getElementById('remarkModal').classList.add('show');
+}
+
+function closeRemarkModal() {
+  document.getElementById('remarkModal').classList.remove('show');
+}
+
+async function saveReturnRemark() {
+  var id = document.getElementById('remarkId').value;
+  var remark = document.getElementById('remarkInput').value.trim();
+  var res = await fetch('/api/return-records?id=' + id, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ remark: remark })
+  });
+  var result = await res.json();
+  if (!res.ok) {
+    alert(result.error || '保存失败');
+    return;
+  }
+  closeRemarkModal();
+  loadReturnRecords();
+}
+
+async function loadDepartments() {
+  var res = await fetch('/api/departments');
+  var data = await res.json();
+  var list = document.getElementById('deptList');
+  if (!data.length) {
+    list.innerHTML = '<div class="empty-row" style="width:100%;">暂无部门</div>';
+    return;
+  }
+  list.innerHTML = data.map(function(d) {
+    return '<span class="tag tag-dept">' + escapeHtml(d.name) +
+      '<span class="del" onclick="editDept(' + d.id + ', ' + JSON.stringify(d.name) + ')">✏</span>' +
+      '<span class="del" onclick="deleteDept(' + d.id + ')">×</span></span>';
+  }).join('');
+}
+
+async function addDept() {
+  var name = document.getElementById('newDeptName').value.trim();
+  if (!name) { alert('请输入部门名称'); return; }
+  var res = await fetch('/api/departments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name })
+  });
+  var result = await res.json();
+  if (!res.ok) {
+    alert(result.error || '添加失败');
+    return;
+  }
+  document.getElementById('newDeptName').value = '';
+  loadDepartments();
+}
+
+function editDept(id, oldName) {
+  document.getElementById('modalId').value = id;
+  document.getElementById('modalInput').value = oldName;
+  document.getElementById('modalTitle').textContent = '修改部门名称';
+  document.getElementById('modalType').value = 'dept';
+  document.getElementById('editModal').classList.add('show');
+}
+
+async function confirmEdit() {
+  var id = document.getElementById('modalId').value;
+  var name = document.getElementById('modalInput').value.trim();
+  var type = document.getElementById('modalType').value;
+  if (!name) { alert('名称不能为空'); return; }
+  var url = type === 'item' ? '/api/items?id=' + id : '/api/departments?id=' + id;
+  var res = await fetch(url, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name })
+  });
+  var result = await res.json();
+  if (!res.ok) {
+    alert(result.error || '保存失败');
+    return;
+  }
+  closeModal();
+  if (type === 'item') {
+    loadItems();
+    loadInventory();
+  } else {
+    loadDepartments();
+  }
+}
+
+async function deleteDept(id) {
+  if (!confirm('确定删除该部门？')) return;
+  var res = await fetch('/api/departments?id=' + id, { method: 'DELETE' });
+  var result = await res.json();
+  if (!res.ok) {
+    alert(result.error || '删除失败');
+    return;
+  }
+  loadDepartments();
+}
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    closeModal();
+    closeQrModal();
+    closeRemarkModal();
+    closeItemEditModal();
+  }
+});
+</script>
+</body>
+</html>
