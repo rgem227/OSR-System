@@ -48,12 +48,6 @@ python app.py
 
 首次运行会自动创建 `data/database.sqlite`，并只写入一个管理员账号；**不会预置任何物品、部门或分类数据**。
 
-需要运行浏览器回归测试时，再安装开发依赖：
-
-```bash
-pip install -r requirements-dev.txt
-```
-
 ### 管理员账号
 
 | 项目 | 说明 |
@@ -97,7 +91,6 @@ Windows 下也可直接运行仓库内的启动脚本，均以脚本所在目录
 办公用品领用系统Flask/
 ├── app.py                    # Flask 主程序（路由、API、数据库初始化与自动升级）
 ├── requirements.txt         # 运行环境依赖
-├── requirements-dev.txt     # 开发与浏览器测试依赖
 ├── templates/                # 页面模板
 │   ├── admin.html            # 管理后台
 │   ├── index.html            # 员工领用页（手机自适应）
@@ -111,7 +104,6 @@ Windows 下也可直接运行仓库内的启动脚本，均以脚本所在目录
 │   ├── README.md             # 各脚本适用版本、执行方式、核对方法
 │   ├── upgrade.py            # 升级工具（备份 + 事务升级 + 核对）
 │   └── *.sql                 # 独立升级脚本
-├── tests/                    # 单元测试与浏览器回归脚本
 ├── data/                     # SQLite 数据库目录（运行后自动创建，不入库）
 ├── exports/                  # CSV 导出与测试截图目录（运行后自动创建，不入库）
 ├── CHANGELOG.md              # 变更记录
@@ -165,26 +157,6 @@ python db_migrations/upgrade.py --database "data/database.sqlite"
 | GET | `/api/stats` | 需要 | 统计数据 |
 | GET | `/api/export` | 需要 | 导出 CSV |
 | GET | `/api/return-export` | 需要 | 导出归还记录 CSV |
-
-## 测试
-
-单元测试使用临时数据库，不会修改实际业务数据：
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-浏览器回归脚本需额外安装 Playwright 与 Chromium，截图输出到 `exports/`：
-
-```bash
-pip install -r requirements-dev.txt
-python -m playwright install chromium
-python tests/browser_categories.py
-python tests/browser_projects.py
-python tests/browser_pagination.py
-python tests/browser_manual_records.py
-python tests/browser_category_sync.py
-```
 
 ## 部署建议
 
