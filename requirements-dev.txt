@@ -1,0 +1,5 @@
+# 开发与测试依赖
+-r requirements.txt
+
+# 浏览器回归测试（tests/browser_*.py）
+playwright>=1.40

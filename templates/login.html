@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 - 领用管理后台</title>
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-light: #818cf8;
+      --primary-bg: #eef2ff;
+      --danger: #ef4444;
+      --danger-bg: #fee2e2;
+      --gray-50: #f9fafb;
+      --gray-200: #e5e7eb;
+      --gray-400: #9ca3af;
+      --gray-500: #6b7280;
+      --gray-700: #374151;
+      --gray-900: #111827;
+      --shadow: 0 2px 12px rgba(0,0,0,0.06);
+      --radius: 14px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--gray-50);
+      color: var(--gray-900);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      background: #fff;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 32px 28px 26px;
+    }
+    h1 { font-size: 20px; text-align: center; margin-bottom: 6px; }
+    .subtitle { text-align: center; color: var(--gray-500); font-size: 13px; margin-bottom: 24px; }
+    label { display: block; font-size: 13px; color: var(--gray-700); margin-bottom: 6px; }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--gray-200);
+      border-radius: 10px;
+      font-size: 14px;
+      margin-bottom: 16px;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    input:focus { border-color: var(--primary-light); box-shadow: 0 0 0 3px var(--primary-bg); }
+    button {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #4338ca; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .error {
+      display: none;
+      background: var(--danger-bg);
+      color: var(--danger);
+      font-size: 13px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .error.show { display: block; }
+    .tips {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--gray-200);
+      font-size: 12px;
+      color: var(--gray-500);
+      line-height: 1.7;
+    }
+    .tips code { background: var(--gray-50); padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <h1>📊 领用管理后台</h1>
+    <p class="subtitle">办公用品领用系统 · 管理员登录</p>
+
+    <div class="error" id="loginError"></div>
+
+    <form id="loginForm" onsubmit="return false;">
+      <label for="username">用户名</label>
+      <input type="text" id="username" autocomplete="username" placeholder="请输入管理员账号" autofocus>
+      <label for="password">密码</label>
+      <input type="password" id="password" autocomplete="current-password" placeholder="请输入密码">
+      <button type="button" id="loginButton" onclick="doLogin()">登 录</button>
+    </form>
+
+    <div class="tips">
+      请使用管理员账号登录。如需账号信息，请联系系统管理员。员工领用与归还页面无需登录。
+    </div>
+  </div>
+
+  <script>
+    const NEXT_URL = {{ next_url | tojson }};
+    const errorBox = document.getElementById('loginError');
+    const usernameInput = document.getElementById('username');
+    const passwordInput = document.getElementById('password');
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.classList.add('show');
+    }
+
+    async function doLogin() {
+      errorBox.classList.remove('show');
+      const username = usernameInput.value.trim();
+      const password = passwordInput.value;
+      if (!username || !password) {
+        showError('请输入用户名和密码');
+        return;
+      }
+      const button = document.getElementById('loginButton');
+      button.disabled = true;
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: username, password: password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError(data.error || '登录失败，请稍后重试');
+          return;
+        }
+        window.location.href = NEXT_URL || '/';
+      } catch (err) {
+        showError('网络异常，请稍后重试');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    usernameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') passwordInput.focus(); });
+    passwordInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+  </script>
+</body>
+</html>

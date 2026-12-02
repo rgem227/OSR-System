@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>领用管理后台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='pagination.css') }}">
   <style>
     :root {
       --primary: #4f46e5;
@@ -44,6 +45,8 @@
       top: 0;
       z-index: 50;
     }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .topbar-user { font-size: 13px; color: var(--gray-500); }
     .topbar h1 {
       font-size: 18px;
       font-weight: 700;
@@ -222,6 +225,7 @@
     .btn-outline:hover { border-color: var(--primary); color: var(--primary); }
     .btn-danger { background: var(--danger-bg); color: var(--danger); border: 1.5px solid transparent; }
     .btn-danger:hover { background: var(--danger); color: white; }
+    .btn-danger:disabled, .btn-danger:disabled:hover { background: var(--gray-100); color: var(--gray-400); cursor: not-allowed; }
     .btn-sm { padding: 6px 12px; font-size: 13px; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
@@ -423,13 +427,33 @@
       .tab { min-width: 84px; }
       .table-wrap { overflow-x: scroll; }
     }
+    .category-tabs { padding: 14px 18px; display: flex; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--gray-100); }
+    .category-tabs .active { background: var(--primary); color: white; }
+    .item-select { width: 18px; height: 18px; accent-color: var(--primary); }
+    .category-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--gray-100); }
+    .category-row input { flex: 1; min-width: 100px; width: auto; }
+    #categoryModal .modal { max-width: 660px; }
+    .category-project { display: flex; align-items: center; gap: 8px; flex-basis: 100%; font-size: 13px; color: var(--gray-700); }
+    .category-row .category-project input { flex: none; min-width: 0; width: 18px; height: 18px; accent-color: var(--primary); }
+    .project-cell { overflow-wrap: anywhere; }
+    .records-table { min-width: 1450px; }
+    .category-row small { color: var(--gray-500); }
+    #categoryMessage { color: var(--danger); min-height: 24px; margin-top: 12px; }
+    .category-help { color: var(--gray-500); font-size: 13px; padding: 12px 18px; }
+    .modal { max-height: 90vh; overflow-y: auto; }
+    .modal select { width: 100%; padding: 10px 13px; border: 1.5px solid var(--gray-200); border-radius: 10px; margin-top: 10px; background: white; }
   </style>
 </head>
 <body>
 
 <div class="topbar">
   <h1><span>📊</span> 领用管理后台</h1>
-  <a href="/apply" class="back-link">← 返回领用</a>
+  <div class="topbar-actions">
+    <span class="topbar-user" id="currentUser"></span>
+    <button class="btn btn-outline" onclick="openPasswordModal()">修改密码</button>
+    <button class="btn btn-outline" onclick="logout()">退出登录</button>
+    <a href="/apply" class="back-link">← 返回领用</a>
+  </div>
 </div>
 
 <div class="container">
@@ -449,8 +473,10 @@
         <input type="date" id="startDate">
         <span style="color:var(--gray-500);font-size:12px;">至</span>
         <input type="date" id="endDate">
+        <select id="filterCategory" aria-label="领用分类"><option value="">全部分类</option></select>
         <input type="text" id="filterItem" placeholder="物品名称" style="width:120px;">
         <input type="text" id="filterDept" placeholder="部门" style="width:120px;">
+        <input type="text" id="filterProject" placeholder="项目编码 / 项目名称 / 项目经理" aria-label="项目信息检索" style="width:260px;max-width:100%;">
         <input type="text" id="filterPerson" placeholder="领用人" style="width:105px;">
         <button class="btn btn-primary" onclick="loadRecords()">🔍 查询</button>
         <button class="btn btn-success" onclick="exportExcel()">📥 导出</button>
@@ -460,31 +486,33 @@
           <thead>
             <tr>
               <th>日期</th><th>品名</th><th>数量</th><th>单位</th>
-              <th>部门</th><th>领用人</th><th>备注</th>
+              <th>部门</th><th>领用人</th><th>备注</th><th>分类</th><th>项目编码</th><th>项目名称</th><th>项目经理</th>
             </tr>
           </thead>
           <tbody id="recordsTable">
-            <tr><td colspan="7" class="empty-row">加载中...</td></tr>
+            <tr><td colspan="11" class="empty-row">加载中...</td></tr>
           </tbody>
         </table>
       </div>
+      <div id="recordsPagination" aria-label="领用记录分页"></div>
     </div>
   </div>
 
   <div id="inventoryPanel" class="panel">
     <div class="panel-card">
       <div class="toolbar">
+        <select id="inventoryCategory" aria-label="库存分类" onchange="loadInventory()"><option value="">全部分类</option></select>
         <span class="muted-line">只维护需要盘点的物品。库存为 0 或不足时，领用会被拒绝。</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>物品</th><th>库存管理</th><th>当前库存</th><th>预警值</th><th>需归还</th><th>操作</th>
+              <th>物品</th><th>分类</th><th>库存管理</th><th>当前库存</th><th>预警值</th><th>需归还</th><th>操作</th>
             </tr>
           </thead>
           <tbody id="inventoryTable">
-            <tr><td colspan="6" class="empty-row">加载中...</td></tr>
+            <tr><td colspan="7" class="empty-row">加载中...</td></tr>
           </tbody>
         </table>
       </div>
@@ -497,8 +525,10 @@
         <input type="date" id="returnStartDate">
         <span style="color:var(--gray-500);font-size:12px;">至</span>
         <input type="date" id="returnEndDate">
+        <select id="filterReturnCategory" aria-label="归还分类"><option value="">全部分类</option></select>
         <input type="text" id="filterReturnItem" placeholder="物品名称" style="width:120px;">
         <input type="text" id="filterReturnDept" placeholder="部门" style="width:120px;">
+        <input type="text" id="filterReturnProject" placeholder="项目编码 / 项目名称 / 项目经理" aria-label="项目信息检索" style="width:260px;max-width:100%;">
         <input type="text" id="filterReturnPerson" placeholder="领用人" style="width:105px;">
         <button class="btn btn-primary" onclick="loadReturnRecords()">🔍 查询</button>
         <button class="btn btn-success" onclick="exportReturnExcel()">📥 导出</button>
@@ -508,24 +538,39 @@
           <thead>
             <tr>
               <th>结果</th><th>领用日期</th><th>品名</th><th>数量</th><th>单位</th>
-              <th>部门</th><th>领用人</th><th>归还日期</th><th>备注</th><th>操作</th>
+              <th>部门</th><th>领用人</th><th>归还日期</th><th>备注</th><th>分类</th><th>项目编码</th><th>项目名称</th><th>项目经理</th><th>操作</th>
             </tr>
           </thead>
           <tbody id="returnsTable">
-            <tr><td colspan="10" class="empty-row">加载中...</td></tr>
+            <tr><td colspan="14" class="empty-row">加载中...</td></tr>
           </tbody>
         </table>
       </div>
+      <div id="returnsPagination" aria-label="归还记录分页"></div>
     </div>
   </div>
 
   <div id="itemsPanel" class="panel">
     <div class="panel-card">
       <div class="toolbar">
+        <select id="newItemCategory" aria-label="新增物品所属分类"></select>
         <input type="text" id="newItemName" placeholder="输入物品名称">
         <button class="btn btn-primary" onclick="addItem()">+ 添加物品</button>
+        <button class="btn btn-outline" onclick="openCategoryManager()">分类管理</button>
       </div>
-      <div class="tag-list" id="itemsList"></div>
+      <div id="itemCategoryTabs" class="category-tabs" aria-label="按分类查看物品"></div>
+      <div class="toolbar">
+        <label class="check-wrap"><input type="checkbox" id="selectAllItems" onchange="selectAllItems(this.checked)"> 全选当前页</label>
+        <span id="selectedItemCount" class="muted-line">已选 0 件</span>
+        <select id="batchItemCategory" aria-label="批量调整的目标分类"><option value="">选择目标分类</option></select>
+        <button class="btn btn-outline" onclick="batchCategory()">批量调整分类</button>
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr><th>选择</th><th>物品名称</th><th>所属分类</th><th>操作</th></tr></thead>
+        <tbody id="itemsList"><tr><td colspan="4" class="empty-row">加载中...</td></tr></tbody></table>
+      </div>
+      <div id="itemsPagination" aria-label="物品管理分页"></div>
+      <p class="category-help">调整分类会同步关联的领用和归还记录。库存管理、预警和归还要求在“库存维护”中单独设置。</p>
     </div>
 
     <div class="qr-section">
@@ -603,6 +648,8 @@
     <h3 id="itemEditTitle">修改名称</h3>
     <input type="text" id="itemEditInput" placeholder="请输入名称">
     <input type="hidden" id="itemEditId">
+    <label for="itemEditCategory">所属分类</label>
+    <select id="itemEditCategory"></select>
     <div class="modal-btns">
       <button class="btn btn-outline" onclick="closeItemEditModal()">取消</button>
       <button class="btn btn-primary" onclick="saveItemName()">保存</button>
@@ -610,8 +657,93 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="categoryModal">
+  <div class="modal">
+    <h3>分类管理</h3>
+    <div class="category-row">
+      <input id="newCategoryName" maxlength="50" placeholder="输入新分类名称" aria-label="新分类名称">
+      <button class="btn btn-primary" onclick="addCategory()">+ 添加分类</button>
+    </div>
+    <p class="category-help">修改分类名称后，所属物品及关联的领用、归还记录同步更新。删除前请先将该分类下的物品转移到其他分类。勾选“领用时必填项目信息”并保存后，该分类物品领用时须填写项目编码、项目名称、项目经理。</p>
+    <div id="categoryList"></div>
+    <div id="categoryMessage" role="status"></div>
+    <div class="modal-btns"><button class="btn btn-outline" onclick="closeCategoryManager()">关闭</button></div>
+  </div>
+</div>
+<div class="modal-overlay" id="passwordModal">
+  <div class="modal">
+    <h3>修改密码</h3>
+    <input type="password" id="oldPassword" placeholder="原密码" autocomplete="current-password">
+    <input type="password" id="newPassword" placeholder="新密码（至少 6 位）" autocomplete="new-password">
+    <div id="passwordMessage" role="status"></div>
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closePasswordModal()">取消</button>
+      <button class="btn btn-primary" onclick="savePassword()">保存</button>
+    </div>
+  </div>
+</div>
+<script>
+// 会话失效时统一跳转登录页
+(function () {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init) {
+    const res = await nativeFetch(input, init);
+    if (res.status === 401 && !String(input).includes('/api/login')) {
+      window.location.href = '/login';
+    }
+    return res;
+  };
+})();
+</script>
+<script src="{{ url_for('static', filename='categories.js') }}"></script>
+<script src="{{ url_for('static', filename='pagination.js') }}"></script>
 <script src="https://cdn.jsdmirror.com/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
+function openPasswordModal() {
+  document.getElementById('oldPassword').value = '';
+  document.getElementById('newPassword').value = '';
+  document.getElementById('passwordMessage').textContent = '';
+  document.getElementById('passwordModal').classList.add('show');
+}
+
+function closePasswordModal() {
+  document.getElementById('passwordModal').classList.remove('show');
+}
+
+async function savePassword() {
+  const oldPassword = document.getElementById('oldPassword').value;
+  const newPassword = document.getElementById('newPassword').value;
+  const message = document.getElementById('passwordMessage');
+  if (!oldPassword || !newPassword) {
+    message.textContent = '请填写原密码和新密码';
+    return;
+  }
+  const res = await fetch('/api/account/password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ old_password: oldPassword, new_password: newPassword })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    message.textContent = data.error || '修改失败';
+    return;
+  }
+  message.textContent = '密码已修改';
+  setTimeout(closePasswordModal, 800);
+}
+
+async function logout() {
+  await fetch('/api/logout', { method: 'POST' });
+  window.location.href = '/login';
+}
+
+async function loadCurrentUser() {
+  const res = await fetch('/api/account');
+  if (!res.ok) return;
+  const data = await res.json();
+  document.getElementById('currentUser').textContent = data.username ? ('账号：' + data.username) : '';
+}
+
 function escapeHtml(text) {
   return String(text == null ? '' : text)
     .replace(/&/g, '&amp;')
@@ -633,6 +765,10 @@ function labelForReturn(status) {
   if (status === 'pending') return '<span class="status-note pending">待归还</span>';
   return '';
 }
+
+var recordsPagination = new TablePagination('recordsPagination', renderRecords);
+var returnsPagination = new TablePagination('returnsPagination', renderReturnRecords);
+var itemsPagination = new TablePagination('itemsPagination', renderItemRows);
 
 (function init() {
   var today = new Date().toISOString().split('T')[0];
@@ -664,6 +800,7 @@ function labelForReturn(status) {
     openRemarkModal(el.dataset.id, decodeOptionValue(el.dataset.remark || ''));
   });
 
+  refreshCategoryControls().catch(function(error) { alert(error.message); });
   loadPanel('records');
 })();
 
@@ -751,24 +888,18 @@ window.addEventListener('resize', function() {
 });
 
 async function loadRecords() {
-  var params = [];
-  var s = document.getElementById('startDate').value;
-  var e = document.getElementById('endDate').value;
-  var fi = document.getElementById('filterItem').value;
-  var fd = document.getElementById('filterDept').value;
-  var fp = document.getElementById('filterPerson').value;
-  if (s) params.push('start_date=' + encodeURIComponent(s));
-  if (e) params.push('end_date=' + encodeURIComponent(e));
-  if (fi) params.push('item_name=' + encodeURIComponent(fi));
-  if (fd) params.push('department=' + encodeURIComponent(fd));
-  if (fp) params.push('person=' + encodeURIComponent(fp));
+  var params = recordQueryParams();
   var url = '/api/records' + (params.length ? '?' + params.join('&') : '');
 
   var res = await fetch(url);
   var data = await res.json();
+  recordsPagination.setData(data);
+}
+
+function renderRecords(data) {
   var tbody = document.getElementById('recordsTable');
   if (!data.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty-row">暂无记录</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="empty-row">暂无记录</td></tr>';
     return;
   }
   tbody.innerHTML = data.map(function(r) {
@@ -797,25 +928,43 @@ async function loadRecords() {
       '<td>' + escapeHtml(r.department || '-') + '</td>' +
       '<td>' + escapeHtml(r.person) + '</td>' +
       '<td>' + escapeHtml(r.remark || '-') + '</td>' +
+      '<td>' + escapeHtml(r.item_category || '未分类') + '</td>' +
+      '<td class="project-cell">' + escapeHtml(r.project_code || '-') + '</td>' +
+      '<td class="project-cell">' + escapeHtml(r.project_name || '-') + '</td>' +
+      '<td class="project-cell">' + escapeHtml(r.project_manager || '-') + '</td>' +
     '</tr>';
   }).join('');
 }
 
-function exportExcel() {
+function recordQueryParams() {
   var params = [];
   var s = document.getElementById('startDate').value;
   var e = document.getElementById('endDate').value;
+  var fi = document.getElementById('filterItem').value;
+  var fd = document.getElementById('filterDept').value;
+  var fp = document.getElementById('filterPerson').value;
   if (s) params.push('start_date=' + encodeURIComponent(s));
   if (e) params.push('end_date=' + encodeURIComponent(e));
+  if (fi) params.push('item_name=' + encodeURIComponent(fi));
+  if (fd) params.push('department=' + encodeURIComponent(fd));
+  if (fp) params.push('person=' + encodeURIComponent(fp));
+  appendCategoryFilter(params, 'filterCategory');
+  appendProjectFilters(params, 'filterProject');
+  return params;
+}
+
+function exportExcel() {
+  var params = recordQueryParams();
   window.open('/api/export' + (params.length ? '?' + params.join('&') : ''));
 }
 
 async function loadInventory() {
-  var res = await fetch('/api/items');
+  var category = document.getElementById('inventoryCategory').value;
+  var res = await fetch('/api/items' + (category ? '?category_id=' + encodeURIComponent(category) : ''));
   var data = await res.json();
   var tbody = document.getElementById('inventoryTable');
   if (!data.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty-row">暂无物品</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-row">暂无物品</td></tr>';
     return;
   }
   tbody.innerHTML = data.map(function(item) {
@@ -827,6 +976,7 @@ async function loadInventory() {
     var warnValue = item.stock_enabled ? (item.warn_qty || 0) : '-';
     return '<tr class="' + (low ? 'inventory-warning' : '') + '">' +
       '<td>' + escapeHtml(item.name) + '</td>' +
+      '<td>' + escapeHtml(item.category) + '</td>' +
       '<td>' + (editing
         ? '<label class="check-wrap"><input type="checkbox" class="stock-enabled" data-id="' + item.id + '" ' + (item.stock_enabled ? 'checked' : '') + ' onchange="toggleStockInput(' + item.id + ')"><span>启用</span></label>'
         : '<span class="inventory-readonly">' + stockLabel + '</span>') + '</td>' +
@@ -889,22 +1039,140 @@ async function saveInventory(id) {
   loadStats('inventory');
 }
 
+var itemCategories = [];
+var managedItems = [];
+var activeItemCategory = '';
+
+async function refreshCategoryControls() {
+  itemCategories = await categoryRequest('/api/categories');
+  fillCategorySelect('newItemCategory', itemCategories, null, false);
+  fillCategorySelect('itemEditCategory', itemCategories, null, false);
+  fillCategorySelect('batchItemCategory', itemCategories, '选择目标分类', false);
+  fillCategorySelect('inventoryCategory', itemCategories, '全部分类', false);
+  await Promise.all([
+    loadHistoryCategories('filterCategory', 'records'),
+    loadHistoryCategories('filterReturnCategory', 'returns')
+  ]);
+}
+
 async function loadItems() {
-  var res = await fetch('/api/items');
-  var data = await res.json();
-  var list = document.getElementById('itemsList');
-  if (!data.length) {
-    list.innerHTML = '<div class="empty-row" style="width:100%;">暂无物品</div>';
-    return;
-  }
-  list.innerHTML = data.map(function(item) {
-    return '<span class="tag tag-item">' + escapeHtml(item.name) +
-      '<span class="del" onclick="editItem(' + item.id + ', ' + JSON.stringify(item.name) + ')">✏</span>' +
-      '<span class="del" onclick="deleteItem(' + item.id + ')">×</span></span>';
-  }).join('');
+  try {
+    await refreshCategoryControls();
+    managedItems = await categoryRequest('/api/items');
+    if (activeItemCategory && !itemCategories.some(function(c) { return String(c.id) === activeItemCategory; })) activeItemCategory = '';
+    renderManagedItems();
+  } catch (error) { alert(error.message); }
+}
+
+function renderManagedItems(resetPage) {
+  var tabs = document.getElementById('itemCategoryTabs');
+  tabs.replaceChildren();
+  [{ id: '', name: '全部', item_count: managedItems.length }].concat(itemCategories).forEach(function(c) {
+    var button = document.createElement('button');
+    button.className = 'btn btn-outline btn-sm' + (String(c.id) === activeItemCategory ? ' active' : '');
+    button.textContent = c.name + '（' + c.item_count + '）';
+    button.onclick = function() { activeItemCategory = String(c.id); renderManagedItems(true); };
+    tabs.appendChild(button);
+  });
+  var data = managedItems.filter(function(item) { return !activeItemCategory || String(item.category_id) === activeItemCategory; });
+  itemsPagination.setData(data, resetPage === true);
+}
+
+function renderItemRows(data) {
+  document.getElementById('itemsList').innerHTML = data.map(function(item) {
+    return '<tr><td><input class="item-select" type="checkbox" data-id="' + item.id + '" aria-label="选择' + escapeHtml(item.name) + '" onchange="updateItemSelection()"></td>' +
+      '<td>' + escapeHtml(item.name) + '</td><td>' + escapeHtml(item.category) + '</td>' +
+      '<td><button class="btn btn-outline btn-sm" onclick="editItem(' + item.id + ')">编辑</button> ' +
+      '<button class="btn btn-danger btn-sm" onclick="deleteItem(' + item.id + ')">删除</button></td></tr>';
+  }).join('') || '<tr><td colspan="4" class="empty-row">该分类暂无物品</td></tr>';
+  updateItemSelection();
+}
+
+function updateItemSelection() {
+  var all = document.querySelectorAll('#itemsList .item-select');
+  var selected = document.querySelectorAll('#itemsList .item-select:checked');
+  var selectAll = document.getElementById('selectAllItems');
+  selectAll.checked = all.length > 0 && selected.length === all.length;
+  selectAll.indeterminate = selected.length > 0 && selected.length < all.length;
+  document.getElementById('selectedItemCount').textContent = '已选 ' + selected.length + ' 件';
+}
+
+function selectAllItems(checked) {
+  document.querySelectorAll('#itemsList .item-select').forEach(function(input) { input.checked = checked; });
+  updateItemSelection();
+}
+
+async function batchCategory() {
+  var ids = Array.from(document.querySelectorAll('#itemsList .item-select:checked')).map(function(input) { return Number(input.dataset.id); });
+  var category = document.getElementById('batchItemCategory').value;
+  if (!ids.length || !category) { alert('请选择物品和目标分类'); return; }
+  try {
+    await categoryRequest('/api/items/batch-category', 'PATCH', {item_ids: ids, category_id: Number(category)});
+    await loadItems();
+    loadInventory();
+  } catch (error) { alert(error.message); }
+}
+
+async function openCategoryManager() {
+  document.getElementById('categoryModal').classList.add('show');
+  document.getElementById('categoryList').replaceChildren();
+  document.getElementById('categoryMessage').textContent = '';
+  try { await loadItems(); renderCategoryManager(); } catch (error) { categoryError(error); }
+}
+
+function closeCategoryManager() { document.getElementById('categoryModal').classList.remove('show'); }
+function categoryError(error) { document.getElementById('categoryMessage').textContent = error.message; }
+
+function renderCategoryManager() {
+  var list = document.getElementById('categoryList');
+  list.replaceChildren();
+  itemCategories.forEach(function(category) {
+    var row = document.createElement('div'); row.className = 'category-row';
+    var input = document.createElement('input'); input.type = 'text'; input.value = category.name; input.maxLength = 50;
+    input.setAttribute('aria-label', '分类名称：' + category.name);
+    var count = document.createElement('small'); count.textContent = category.item_count + ' 件物品';
+    var save = document.createElement('button'); save.className = 'btn btn-outline btn-sm'; save.textContent = '保存';
+    var projectLabel = document.createElement('label'); projectLabel.className = 'category-project';
+    var projectCheck = document.createElement('input'); projectCheck.type = 'checkbox';
+    projectCheck.checked = !!category.project_info_required;
+    projectCheck.setAttribute('aria-label', category.name + '：领用时必填项目信息');
+    projectLabel.append(projectCheck, document.createTextNode('领用时必填项目信息（项目编码、项目名称、项目经理）'));
+    save.onclick = function() { mutateCategory('PATCH', category.id, {name: input.value.trim(), project_info_required: projectCheck.checked}); };
+    var remove = document.createElement('button'); remove.className = 'btn btn-danger btn-sm'; remove.textContent = '删除';
+    remove.disabled = category.item_count > 0;
+    remove.title = category.item_count > 0 ? '分类下有物品，不能删除' : '删除空分类';
+    if (category.item_count > 0) count.textContent += '（不能删除）';
+    remove.onclick = function() {
+      if (category.item_count) { categoryError(new Error('该分类下还有物品，请先转移物品后再删除')); return; }
+      if (confirm('确定删除分类“' + category.name + '”？')) mutateCategory('DELETE', category.id);
+    };
+    row.append(input, count, save, remove, projectLabel); list.appendChild(row);
+  });
+  if (!itemCategories.length) list.textContent = '暂无分类，请先添加分类。';
+}
+
+async function addCategory() {
+  var name = document.getElementById('newCategoryName').value.trim();
+  if (!name) { categoryError(new Error('请输入分类名称')); return; }
+  await mutateCategory('POST', null, {name: name});
+}
+
+async function mutateCategory(method, id, data) {
+  document.getElementById('categoryMessage').textContent = '';
+  try {
+    await categoryRequest('/api/categories' + (id ? '?id=' + id : ''), method, data);
+    if (method === 'POST') document.getElementById('newCategoryName').value = '';
+    await loadItems(); renderCategoryManager();
+    loadInventory();
+  } catch (error) { categoryError(error); }
 }
 
 function initQR() {
+  if (typeof QRCode !== 'function') {
+    document.getElementById('qrcode').textContent = '二维码暂不可用，请刷新重试';
+    return;
+  }
+  document.getElementById('qrcode').replaceChildren();
   var baseUrl = window.location.protocol + '//' + window.location.host + '/apply';
   document.getElementById('qrUrl').textContent = baseUrl;
   new QRCode(document.getElementById('qrcode'), {
@@ -940,7 +1208,7 @@ async function addItem() {
   var res = await fetch('/api/items', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: name })
+    body: JSON.stringify({ name: name, category_id: Number(document.getElementById('newItemCategory').value) })
   });
   var result = await res.json();
   if (!res.ok) {
@@ -964,10 +1232,13 @@ async function deleteItem(id) {
   loadInventory();
 }
 
-function editItem(id, oldName) {
+function editItem(id) {
+  var item = managedItems.find(function(item) { return item.id === id; });
+  if (!item) return;
   document.getElementById('itemEditId').value = id;
-  document.getElementById('itemEditInput').value = oldName;
-  document.getElementById('itemEditTitle').textContent = '修改物品名称';
+  document.getElementById('itemEditInput').value = item.name;
+  document.getElementById('itemEditCategory').value = String(item.category_id);
+  document.getElementById('itemEditTitle').textContent = '编辑物品';
   document.getElementById('itemEditModal').classList.add('show');
 }
 
@@ -982,7 +1253,7 @@ async function saveItemName() {
   var res = await fetch('/api/items?id=' + id, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: name })
+    body: JSON.stringify({ name: name, category_id: Number(document.getElementById('itemEditCategory').value) })
   });
   var result = await res.json();
   if (!res.ok) {
@@ -1034,13 +1305,15 @@ function openReturnPage() {
   window.open('/return/' + token, '_blank');
 }
 
-async function loadReturnRecords() {
+async function loadReturnRecords(resetPage = true) {
   var params = [];
   var s = document.getElementById('returnStartDate').value;
   var e = document.getElementById('returnEndDate').value;
   var fi = document.getElementById('filterReturnItem').value;
   var fd = document.getElementById('filterReturnDept').value;
   var fp = document.getElementById('filterReturnPerson').value;
+  appendCategoryFilter(params, 'filterReturnCategory');
+  appendProjectFilters(params, 'filterReturnProject');
   if (s) params.push('start_date=' + encodeURIComponent(s));
   if (e) params.push('end_date=' + encodeURIComponent(e));
   if (fi) params.push('item_name=' + encodeURIComponent(fi));
@@ -1048,9 +1321,13 @@ async function loadReturnRecords() {
   if (fp) params.push('person=' + encodeURIComponent(fp));
   var res = await fetch('/api/return-records' + (params.length ? '?' + params.join('&') : ''));
   var data = await res.json();
+  returnsPagination.setData(data, resetPage);
+}
+
+function renderReturnRecords(data) {
   var tbody = document.getElementById('returnsTable');
   if (!data.length) {
-    tbody.innerHTML = '<tr><td colspan="10" class="empty-row">暂无归还记录</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="14" class="empty-row">暂无归还记录</td></tr>';
     return;
   }
   tbody.innerHTML = data.map(function(r) {
@@ -1064,6 +1341,10 @@ async function loadReturnRecords() {
       '<td>' + escapeHtml(r.person) + '</td>' +
       '<td>' + escapeHtml(r.return_date) + '</td>' +
       '<td>' + escapeHtml(r.remark || '-') + '</td>' +
+      '<td>' + escapeHtml(r.item_category || '未分类') + '</td>' +
+      '<td class="project-cell">' + escapeHtml(r.project_code || '-') + '</td>' +
+      '<td class="project-cell">' + escapeHtml(r.project_name || '-') + '</td>' +
+      '<td class="project-cell">' + escapeHtml(r.project_manager || '-') + '</td>' +
       '<td><button class="btn btn-outline btn-sm js-edit-return-remark" data-id="' + escapeHtml(r.id) + '" data-remark="' + encodeURIComponent(r.remark || '') + '">编辑备注</button></td>' +
     '</tr>';
   }).join('');
@@ -1076,6 +1357,8 @@ function exportReturnExcel() {
   var fi = document.getElementById('filterReturnItem').value;
   var fd = document.getElementById('filterReturnDept').value;
   var fp = document.getElementById('filterReturnPerson').value;
+  appendCategoryFilter(params, 'filterReturnCategory');
+  appendProjectFilters(params, 'filterReturnProject');
   if (s) params.push('start_date=' + encodeURIComponent(s));
   if (e) params.push('end_date=' + encodeURIComponent(e));
   if (fi) params.push('item_name=' + encodeURIComponent(fi));
@@ -1108,8 +1391,21 @@ async function saveReturnRemark() {
     return;
   }
   closeRemarkModal();
-  loadReturnRecords();
+  loadReturnRecords(false);
 }
+
+async function loadCurrentUser() {
+  try {
+    var res = await fetch('/api/account');
+    if (!res.ok) return;
+    var data = await res.json();
+    document.getElementById('currentUser').textContent = data.username ? ('账号：' + data.username) : '';
+  } catch (err) {
+    /* 忽略：不影响主流程 */
+  }
+}
+
+loadCurrentUser();
 
 async function loadDepartments() {
   var res = await fetch('/api/departments');
@@ -1193,6 +1489,7 @@ document.addEventListener('keydown', function(e) {
     closeQrModal();
     closeRemarkModal();
     closeItemEditModal();
+    closeCategoryManager();
   }
 });
 </script>

@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>记录管理</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='pagination.css') }}">
   <style>
     :root {
       --primary: #4f46e5;
@@ -42,6 +43,7 @@
       box-shadow: 0 1px 4px rgba(0,0,0,0.05);
       position: sticky; top: 0; z-index: 50;
     }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .topbar h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
     .back-link { color: var(--gray-500); text-decoration: none; font-size: 14px; display: flex; align-items: center; gap: 4px; }
     .back-link:hover { color: var(--primary); }
@@ -79,9 +81,10 @@
 
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
+    .project-cell { overflow-wrap: anywhere; }
     .records-table {
       table-layout: fixed;
-      min-width: 860px;
+      min-width: 1500px;
     }
     .records-table th:nth-child(1),
     .records-table td:nth-child(1) { width: 125px; }
@@ -171,7 +174,10 @@
 
 <div class="topbar">
   <h1>📝 领用记录管理</h1>
-  <a href="/" class="back-link">← 返回管理后台</a>
+  <div class="topbar-actions">
+    <button class="btn btn-outline" onclick="logout()">退出登录</button>
+    <a href="/" class="back-link">← 返回管理后台</a>
+  </div>
 </div>
 
 <div class="container">
@@ -180,8 +186,10 @@
       <input type="date" id="startDate">
       <span style="color:var(--gray-500);font-size:13px;">至</span>
       <input type="date" id="endDate">
+      <select id="filterCategory" aria-label="领用分类"><option value="">全部分类</option></select>
       <input type="text" id="filterItem" placeholder="物品名称" style="width:120px;">
       <input type="text" id="filterDept" placeholder="部门" style="width:120px;">
+      <input type="text" id="filterProject" placeholder="项目编码 / 项目名称 / 项目经理" aria-label="项目信息检索" style="width:260px;max-width:100%;">
       <input type="text" id="filterPerson" placeholder="领用人" style="width:110px;">
       <button class="btn btn-primary" onclick="loadRecords()">🔍 查询</button>
       <button class="btn btn-outline" onclick="loadRecords()">🔄 重置</button>
@@ -192,14 +200,15 @@
         <thead>
           <tr>
             <th>日期</th><th>品名</th><th>数量</th><th>单位</th>
-            <th>部门</th><th>领用人</th><th>备注</th><th>操作</th>
+            <th>部门</th><th>领用人</th><th>备注</th><th>分类</th><th>项目编码</th><th>项目名称</th><th>项目经理</th><th>操作</th>
           </tr>
         </thead>
         <tbody id="recordsTable">
-          <tr><td colspan="8" class="empty-row">加载中...</td></tr>
+          <tr><td colspan="12" class="empty-row">加载中...</td></tr>
         </tbody>
       </table>
     </div>
+    <div id="recordsPagination" aria-label="领用记录分页"></div>
   </div>
 </div>
 
@@ -214,7 +223,9 @@
     </div>
     <div class="form-row">
       <label>物品名称 <span style="color:var(--danger)">*</span></label>
-      <select id="editItem" required style="width:100%;padding:10px 13px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;color:#374151;background:white;"><option value="">请选择物品</option></select>
+      <input id="editItem" list="editItemOptions" required placeholder="选择或手动填写物品名称" oninput="syncEditProjectRule()">
+      <datalist id="editItemOptions"></datalist>
+      <p id="editItemHint" style="font-size:12px;color:var(--gray-500);margin-top:6px;"></p>
     </div>
     <div class="form-row" style="display:flex;gap:10px;">
       <div style="flex:1;">
@@ -238,6 +249,12 @@
       <label>备注</label>
       <input type="text" id="editRemark">
     </div>
+    <div id="editProjectFields">
+      <p id="editProjectHint" style="font-size:13px;color:var(--gray-500);margin-bottom:12px;"></p>
+      <div class="form-row"><label for="editProjectCode">项目编码 <span class="project-required" style="color:var(--danger)">*</span></label><input id="editProjectCode" maxlength="100"></div>
+      <div class="form-row"><label for="editProjectName">项目名称 <span class="project-required" style="color:var(--danger)">*</span></label><input id="editProjectName" maxlength="200"></div>
+      <div class="form-row"><label for="editProjectManager">项目经理 <span class="project-required" style="color:var(--danger)">*</span></label><input id="editProjectManager" maxlength="100"></div>
+    </div>
     <div class="modal-btns">
       <button class="btn btn-outline" onclick="closeModal()">取消</button>
       <button class="btn btn-primary" onclick="saveRecord()">💾 保存</button>
@@ -246,6 +263,27 @@
 </div>
 
 <script>
+// 会话失效时统一跳转登录页
+(function () {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init) {
+    const res = await nativeFetch(input, init);
+    if (res.status === 401 && !String(input).includes('/api/login')) {
+      window.location.href = '/login';
+    }
+    return res;
+  };
+})();
+</script>
+<script src="{{ url_for('static', filename='categories.js') }}"></script>
+<script src="{{ url_for('static', filename='pagination.js') }}"></script>
+<script>
+var recordRows = [];
+var editItems = [];
+var editingRecord = null;
+var editCategories = [];
+var recordsPagination = new TablePagination('recordsPagination', renderRecords);
+
 function escapeHtml(text) {
   return String(text == null ? '' : text)
     .replace(/&/g, '&amp;')
@@ -260,23 +298,31 @@ function escapeHtml(text) {
   var yearStart = new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0];
   document.getElementById('endDate').value = today;
   document.getElementById('startDate').value = yearStart;
+  loadHistoryCategories('filterCategory', 'records');
   loadItemsAndDepts();
   loadRecords();
 })();
 
+async function logout() {
+  await fetch('/api/logout', { method: 'POST' });
+  window.location.href = '/login';
+}
+
 async function loadItemsAndDepts() {
-  var [itemsRes, deptsRes] = await Promise.all([
+  var [itemsRes, deptsRes, categoriesRes] = await Promise.all([
     fetch('/api/items'),
-    fetch('/api/departments')
+    fetch('/api/departments'), fetch('/api/categories')
   ]);
   var items = await itemsRes.json();
+  editItems = items;
   var depts = await deptsRes.json();
+  editCategories = await categoriesRes.json();
 
-  var itemSelect = document.getElementById('editItem');
+  var itemSelect = document.getElementById('editItemOptions');
   items.forEach(function(item) {
     var opt = document.createElement('option');
     opt.value = item.name;
-    opt.textContent = item.name;
+    opt.textContent = item.name + '（' + item.category + '）';
     itemSelect.appendChild(opt);
   });
 
@@ -289,13 +335,15 @@ async function loadItemsAndDepts() {
   });
 }
 
-async function loadRecords() {
+async function loadRecords(resetPage = true) {
   var params = [];
   var s = document.getElementById('startDate').value;
   var e = document.getElementById('endDate').value;
   var fi = document.getElementById('filterItem').value;
   var fd = document.getElementById('filterDept').value;
   var fp = document.getElementById('filterPerson').value;
+  appendCategoryFilter(params, 'filterCategory');
+  appendProjectFilters(params, 'filterProject');
   if (s) params.push('start_date=' + encodeURIComponent(s));
   if (e) params.push('end_date=' + encodeURIComponent(e));
   if (fi) params.push('item_name=' + encodeURIComponent(fi));
@@ -305,9 +353,14 @@ async function loadRecords() {
 
   var res = await fetch(url);
   var data = await res.json();
+  recordRows = data;
+  recordsPagination.setData(data, resetPage);
+}
+
+function renderRecords(data) {
   var tbody = document.getElementById('recordsTable');
   if (!data.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="empty-row">暂无记录</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="12" class="empty-row">暂无记录</td></tr>';
     return;
   }
   tbody.innerHTML = data.map(function(r) {
@@ -331,6 +384,10 @@ async function loadRecords() {
       '<td>' + escapeHtml(r.department||'-') + '</td>' +
       '<td>' + escapeHtml(r.person) + '</td>' +
       '<td>' + escapeHtml(r.remark||'-') + '</td>' +
+      '<td>' + escapeHtml(r.item_category || '未分类') + '</td>' +
+      '<td class="project-cell">' + escapeHtml(r.project_code || '-') + '</td>' +
+      '<td class="project-cell">' + escapeHtml(r.project_name || '-') + '</td>' +
+      '<td class="project-cell">' + escapeHtml(r.project_manager || '-') + '</td>' +
       '<td>' +
         '<button class="inline-edit" onclick="openEdit(' + r.id + ')">✏️ 编辑</button>' +
         (r.return_status === 'pending' && r.return_token ? '<button class="inline-edit" onclick="openReturnPage(\'' + r.return_token + '\')">二维码</button>' : '') +
@@ -341,27 +398,46 @@ async function loadRecords() {
 }
 
 function openEdit(id) {
-  // find the row
-  var rows = document.querySelectorAll('#recordsTable tr');
-  var target = null;
-  for (var i = 0; i < rows.length; i++) {
-    var btn = rows[i].querySelector('.inline-edit');
-    if (btn && btn.getAttribute('onclick').indexOf('openEdit(' + id + ')') !== -1) {
-      target = rows[i];
-      break;
-    }
-  }
-  if (!target) return;
-  var tds = target.querySelectorAll('td');
+  var record = recordRows.find(function(record) { return record.id === id; });
+  if (!record) return;
+  editingRecord = record;
   document.getElementById('recordId').value = id;
-  document.getElementById('editDate').value = tds[0].textContent;
-  document.getElementById('editItem').value = tds[1].querySelector('.record-item-name').textContent;
-  document.getElementById('editQty').value = tds[2].textContent;
-  document.getElementById('editUnit').value = tds[3].textContent === '个' ? '' : tds[3].textContent;
-  document.getElementById('editDept').value = tds[4].textContent === '-' ? '' : tds[4].textContent;
-  document.getElementById('editPerson').value = tds[5].textContent;
-  document.getElementById('editRemark').value = tds[6].textContent === '-' ? '' : tds[6].textContent;
+  document.getElementById('editDate').value = record.date;
+  var currentItem = editItems.find(function(item) { return item.id === record.item_id; });
+  var itemSelect = document.getElementById('editItem');
+  var itemName = currentItem ? currentItem.name : record.item_name;
+  itemSelect.value = itemName;
+  document.getElementById('editQty').value = record.quantity;
+  document.getElementById('editUnit').value = record.unit || '个';
+  var department = document.getElementById('editDept');
+  if (record.department && !Array.from(department.options).some(function(option) { return option.value === record.department; })) department.add(new Option(record.department, record.department));
+  department.value = record.department || '';
+  document.getElementById('editPerson').value = record.person;
+  document.getElementById('editRemark').value = record.remark || '';
+  document.getElementById('editProjectCode').value = record.project_code || '';
+  document.getElementById('editProjectName').value = record.project_name || '';
+  document.getElementById('editProjectManager').value = record.project_manager || '';
+  syncEditProjectRule();
   document.getElementById('editModal').classList.add('show');
+}
+
+function setEditProjectRule(required) {
+  ['editProjectCode', 'editProjectName', 'editProjectManager'].forEach(function(id) { document.getElementById(id).required = required; });
+  document.querySelectorAll('.project-required').forEach(function(label) { label.hidden = !required; });
+  document.getElementById('editProjectHint').textContent = required ? '此记录须填写完整项目信息。' : '项目信息可选，历史记录无须补填。';
+}
+
+function syncEditProjectRule() {
+  if (!editingRecord) return;
+  var name = document.getElementById('editItem').value.trim();
+  var item = editItems.find(function(item) { return item.name === name; });
+  if (!editingRecord.item_id && name === editingRecord.item_name) item = null;
+  var sameItem = item ? item.id === editingRecord.item_id : name === editingRecord.item_name;
+  var office = editCategories.find(function(category) { return category.name === '办公用品'; });
+  setEditProjectRule(!!(sameItem ? editingRecord.project_info_required : item ? item.project_info_required : office && office.project_info_required));
+  document.getElementById('editItemHint').textContent = !name ? '请输入物品名称。' : sameItem
+    ? '此记录分类：' + (editingRecord.item_category || '办公用品')
+    : item ? '将按“' + item.category + '”登记。' : '未匹配到已有物品，将按办公用品登记。';
 }
 
 function closeModal() {
@@ -381,11 +457,17 @@ async function saveRecord() {
     unit: document.getElementById('editUnit').value,
     department: document.getElementById('editDept').value,
     person: document.getElementById('editPerson').value.trim(),
-    remark: document.getElementById('editRemark').value.trim()
+    remark: document.getElementById('editRemark').value.trim(),
+    project_code: document.getElementById('editProjectCode').value.trim(),
+    project_name: document.getElementById('editProjectName').value.trim(),
+    project_manager: document.getElementById('editProjectManager').value.trim()
   };
   if (!data.date || !data.item_name || !data.quantity || !data.person) {
     alert('请填写必填项（日期、品名、数量、领用人）');
     return;
+  }
+  if (document.getElementById('editProjectCode').required && (!data.project_code || !data.project_name || !data.project_manager)) {
+    alert('请填写项目编码、项目名称、项目经理'); return;
   }
   var res = await fetch('/api/records?id=' + id, {
     method: 'PATCH',
@@ -395,8 +477,9 @@ async function saveRecord() {
   var result = await res.json();
   if (res.ok) {
     closeModal();
-    loadRecords();
+    loadRecords(false);
   } else {
+    if (result.project_info_required) setEditProjectRule(true);
     alert(result.error || '保存失败');
   }
 }
@@ -409,7 +492,7 @@ async function deleteRecord(id) {
     alert(result.error || '删除失败');
     return;
   }
-  loadRecords();
+  loadRecords(false);
 }
 
 function exportExcel() {
@@ -419,6 +502,8 @@ function exportExcel() {
   var fi = document.getElementById('filterItem').value;
   var fd = document.getElementById('filterDept').value;
   var fp = document.getElementById('filterPerson').value;
+  appendCategoryFilter(params, 'filterCategory');
+  appendProjectFilters(params, 'filterProject');
   if (s) params.push('start_date=' + encodeURIComponent(s));
   if (e) params.push('end_date=' + encodeURIComponent(e));
   if (fi) params.push('item_name=' + encodeURIComponent(fi));

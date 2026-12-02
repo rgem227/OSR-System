@@ -1,247 +1,214 @@
-# 办公用品领用系统 - Flask + SQLite 版
+# 办公用品领用系统（Flask + SQLite）
 
-全新开发的管理系统，保留原 Node.js 版全部功能，界面全新美化，完全响应式（手机扫码直用）。
+一套面向公司内部的办公用品领用登记系统：员工扫码提交领用申请，后台实时查询、统计、导出 Excel，管理物品、库存、分类与部门，支持需要归还的物品扫码归还流程。
+
+> 移动端扫码即用，PC / 平板 / 手机全端自适应；单文件 SQLite 数据库，开箱即用，无需额外安装数据库服务。
+> 安装后不预置任何业务数据，只创建一个管理员账号，物品、部门、分类全部由管理员按需维护。
+
+## 功能特性
+
+| 模块 | 说明 |
+|------|------|
+| 管理员登录 | 管理后台与全部管理接口需登录；员工领用、归还页面无需登录 |
+| 领用申请 | 手机扫码填写：日期、品名、数量、单位、部门、领用人、备注；支持手工填写未建档物品 |
+| 归还流程 | 标记“需归还”的物品生成专属二维码，归还时扫码登记，支持归还 / 丢失结果 |
+| 库存管理 | 按物品维护库存数量与预警值，低于预警值在列表和头部卡片提示，领用时自动校验并扣减 |
+| 物品分类 | 支持新增、改名、删除空分类、批量调整分类；不预置任何默认分类 |
+| 项目信息 | 可按分类开启“领用时必填项目信息”（项目编码 / 项目名称 / 项目经理） |
+| 记录管理 | 独立页面编辑、删除历史记录，领用与归还记录分类随物品自动同步 |
+| 多条件查询 | 日期范围、品名、分类、部门、领用人、项目关键词自由组合 |
+| 分页 | 共用分页组件，默认每页 10 条，可选 20 / 30 / 50 / 100 / 200 条，支持跳页 |
+| Excel 导出 | UTF-8 BOM 的 CSV，Excel 打开中文不乱码，导出内容与当前筛选条件一致 |
+| 统计面板 | 实时显示总记录数、今日提交、本月提交 |
+| 二维码 | 后台生成领用页二维码，支持打印与下载 |
 
 ## 技术栈
 
 | 组件 | 技术 |
-|-----|------|
-| 后端框架 | Python 3 + Flask 3.x |
-| 数据库 | SQLite（文件型，开箱即用） |
-| 前端 | 原生 HTML5 + CSS3 + JavaScript（无框架依赖） |
-| 二维码 | QRCode.js（CDN 引入） |
-| 服务器 | 任意 Python 环境（Windows / Linux / macOS） |
+|------|------|
+| 后端 | Python 3 + Flask 3.x |
+| 数据库 | SQLite（文件型，随项目目录存放） |
+| 前端 | 原生 HTML5 + CSS3 + JavaScript，无前端框架依赖 |
+| 二维码 | QRCode.js（CDN 引入，需外网访问） |
+| 部署 | Windows / Linux / macOS 任意 Python 环境 |
+
+## 快速开始
+
+### 环境要求
+
+- Python 3.9 及以上（推荐 3.12+）
+- Flask 3.x（依赖清单见 `requirements.txt`）
+
+### 启动
+
+```bash
+pip install -r requirements.txt
+python app.py
+```
+
+首次运行会自动创建 `data/database.sqlite`，并只写入一个管理员账号；**不会预置任何物品、部门或分类数据**。
+
+需要运行浏览器回归测试时，再安装开发依赖：
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+### 管理员账号
+
+| 项目 | 说明 |
+|------|------|
+| 初始账号 | `admin` |
+| 初始密码 | `admin123` |
+| 初始账号创建条件 | 仅当数据库的管理员账号表为空时创建；创建后账号和密码哈希保存在数据库，程序重启不会重置密码 |
+| 自定义初始账号 | 首次初始化前设置环境变量 `ADMIN_USERNAME` / `ADMIN_PASSWORD`；已有管理员账号时，这两个变量不会覆盖数据库中的账号或密码 |
+| 修改密码 | 登录后在后台右上角“修改密码” |
+
+> 默认初始密码为 `admin123`，仅在管理员账号表为空时使用。部署时建议在首次初始化前通过环境变量设置强密码，并在首次登录后及时修改；生产环境还应设置 `SECRET_KEY` 环境变量固定会话密钥。
+
+Windows 下也可直接运行仓库内的启动脚本，均以脚本所在目录为工作目录，克隆到任意路径都能直接用：
+
+- `start本机.bat`：前台启动
+- `osms_start_minimized-1.bat`：最小化窗口启动
+- `osms_restart.bat`：停止旧进程后重启
+
+### 访问地址
+
+| 页面 | 路径 | 登录 | 说明 |
+|------|------|------|------|
+| 登录页 | `/login` | — | 管理员登录入口 |
+| 管理后台 | `/` | 需要 | 统计卡片、领用记录查询、物品 / 分类 / 部门管理 |
+| 员工领用页 | `/apply` | 不需要 | 二维码扫描入口，手机端填写领用申请 |
+| 记录管理 | `/records_manage` | 需要 | 独立页面，编辑与删除历史记录 |
+| 物品归还 | `/return/<token>` | 不需要 | 需归还物品的专属二维码页面 |
+
+服务启动后访问：
+
+- 管理后台 → <http://localhost:5000/>（未登录会跳转 `/login`）
+- 员工领用页 → <http://localhost:5000/apply>
+
+**局域网访问：** 把 `localhost` 换成运行机器的局域网 IP，例如 `http://192.168.48.151:5000/`，手机连同一 Wi-Fi 即可扫码使用。
+
+**端口调整：** 默认监听 `5000`，可通过环境变量 `APP_PORT` 或 `PORT` 覆盖，例如 `set APP_PORT=8080` 后再启动。
 
 ## 目录结构
 
 ```
 办公用品领用系统Flask/
-├── app.py                    # Flask 主程序（路由 + API + 数据库初始化）
-├── start.bat                 # Windows 快速启动脚本
-├── templates/
-│   ├── admin.html            # 管理后台（统计 / 记录查询 / 物品 / 部门管理）
-│   ├── index.html            # 员工领用页面（手机自适应）
-│   └── records_manage.html   # 领用记录管理（编辑 / 删除）
-├── data/                     # SQLite 数据库目录（运行后自动创建）
-├── exports/                  # 导出文件目录（运行后自动创建）
+├── app.py                    # Flask 主程序（路由、API、数据库初始化与自动升级）
+├── requirements.txt         # 运行环境依赖
+├── requirements-dev.txt     # 开发与浏览器测试依赖
+├── templates/                # 页面模板
+│   ├── admin.html            # 管理后台
+│   ├── index.html            # 员工领用页（手机自适应）
+│   ├── records_manage.html   # 领用记录管理
+│   ├── return.html           # 扫码归还页
+│   └── login.html            # 管理员登录页
+├── static/                   # 前端静态资源
+│   ├── categories.js         # 分类相关交互
+│   ├── pagination.js/.css    # 共用分页组件
+├── db_migrations/            # 数据库升级脚本与升级说明
+│   ├── README.md             # 各脚本适用版本、执行方式、核对方法
+│   ├── upgrade.py            # 升级工具（备份 + 事务升级 + 核对）
+│   └── *.sql                 # 独立升级脚本
+├── tests/                    # 单元测试与浏览器回归脚本
+├── data/                     # SQLite 数据库目录（运行后自动创建，不入库）
+├── exports/                  # CSV 导出与测试截图目录（运行后自动创建，不入库）
+├── CHANGELOG.md              # 变更记录
 └── README.md
 ```
 
-## 页面与访问地址
+## 权限模型
 
-| 页面 | 路径 | 说明 |
-|-----|------|------|
-| 管理后台 | `/` | 默认首页，顶部统计卡片 + 领用记录查询 + 物品/部门管理 |
-| 员工领用页 | `/apply` | 二维码扫描地址，手机端填写领用申请 |
-| 记录管理页 | `/records_manage` | 独立页面，支持编辑和删除历史记录 |
+| 范围 | 免登录 | 需要登录 |
+|------|--------|----------|
+| 页面 | `/apply`、`/return/<token>`、`/login` | `/`、`/records_manage` |
+| 接口 | `GET /api/items`、`GET /api/categories`、`GET /api/departments`、`POST /api/records`、`GET/POST /api/returns/<token>` | 其余全部接口 |
 
-**局域网访问：** 将 `localhost` 替换为电脑局域网 IP（如 `http://192.168.48.151:5000/`）
+登录态基于 Flask 会话 Cookie（HttpOnly + SameSite=Lax），未登录访问管理接口返回 `401 {"error": "请先登录"}`，未登录访问管理页面会跳转到 `/login`。
 
-## 功能清单
+## 数据库与升级
 
-| 模块 | 功能 |
-|-----|------|
-| 领用提交 | 日期 / 品名（必填）/ 数量（必填）/ 单位 / 部门 / 领用人（必填）/ 备注 |
-| 记录查询 | 按日期范围 + 品名 + 部门 + 领用人组合过滤 |
-| 记录管理 | 独立页面，支持编辑和删除历史记录 |
-| Excel 导出 | UTF-8 BOM CSV 格式，Excel 打开中文正常，支持日期+部门筛选 |
-| 物品管理 | 添加 / 修改（弹窗）/ 删除，预置 16 种常用物品 |
-| 部门管理 | 添加 / 修改（弹窗）/ 删除，预置 19 个部门 |
-| 统计面板 | 实时显示总记录数 / 今日提交 / 本月提交 |
-| 二维码 | 管理后台展示领用页二维码，支持打印和下载 |
-| 响应式 | 手机 / 平板 / PC 全部自适应 |
+数据库升级遵循“双轨制”：**程序启动时自动升级** 与 **`db_migrations/` 下的独立 SQL 脚本** 两者兼容、互不冲突。
 
-## 快速启动
+- 新增表、字段或索引时，必须在 `db_migrations/` 同步提供独立 SQL 脚本。
+- 各脚本的适用版本、执行方式、是否可重复执行及升级核对方法，见 [db_migrations/README.md](db_migrations/README.md)。
+- 升级既有环境前务必先备份数据库，并先在临时副本上验证脚本。
 
-### 方式一：直接运行
+推荐使用升级工具（自动备份、跳过已存在字段、失败回滚）：
 
 ```bash
-pip install flask
-python app.py
+# 只读检查
+python db_migrations/upgrade.py --database "data/database.sqlite" --check
+
+# 执行升级（先停服务）
+python db_migrations/upgrade.py --database "data/database.sqlite"
 ```
 
-### 方式二：使用启动脚本（Windows）
+> 升级会保留全部历史业务记录，仅补充结构，不删除或改写历史领用、归还数据。
 
-双击运行 `start.bat` 即可。
+## API 概览
 
-服务启动后访问：
-- 管理后台 → `http://localhost:5000/`
-- 员工领用页（二维码扫描地址）→ `http://localhost:5000/apply`
-- 记录管理 → `http://localhost:5000/records_manage`
+| 方法 | 路径 | 登录 | 说明 |
+|------|------|------|------|
+| POST | `/api/login` | — | 管理员登录 |
+| POST | `/api/logout` | 需要 | 退出登录 |
+| GET | `/api/account` | 需要 | 当前登录账号信息 |
+| POST | `/api/account/password` | 需要 | 修改密码 |
+| GET / POST / PATCH / DELETE | `/api/records` | 查询、修改、删除需要 | 领用记录；提交领用免登录 |
+| GET / POST / PATCH / DELETE | `/api/items` | 增删改需要 | 物品管理；查询免登录 |
+| PATCH | `/api/items/batch-category` | 需要 | 批量调整物品分类 |
+| GET / POST / PATCH / DELETE | `/api/categories` | 增删改需要 | 分类管理；查询免登录 |
+| GET / POST / PATCH / DELETE | `/api/departments` | 增删改需要 | 部门管理；查询免登录 |
+| GET / PATCH | `/api/return-records` | 需要 | 归还记录查询与状态更新 |
+| GET / POST | `/api/returns/<token>` | — | 扫码归还登记 |
+| GET | `/api/stats` | 需要 | 统计数据 |
+| GET | `/api/export` | 需要 | 导出 CSV |
+| GET | `/api/return-export` | 需要 | 导出归还记录 CSV |
 
-> ⚠️ 开发模式 `debug=True`，请勿直接用于生产环境。
+## 测试
 
-### 生产部署建议
+单元测试使用临时数据库，不会修改实际业务数据：
 
-**Gunicorn（推荐）：**
 ```bash
-pip install gunicorn
+python -m unittest discover -s tests -v
+```
+
+浏览器回归脚本需额外安装 Playwright 与 Chromium，截图输出到 `exports/`：
+
+```bash
+pip install -r requirements-dev.txt
+python -m playwright install chromium
+python tests/browser_categories.py
+python tests/browser_projects.py
+python tests/browser_pagination.py
+python tests/browser_manual_records.py
+python tests/browser_category_sync.py
+```
+
+## 部署建议
+
+```bash
+pip install -r requirements.txt      # 非 Windows 平台会一并安装 gunicorn
 gunicorn -w 4 -b 0.0.0.0:5000 app:app
 ```
 
-**Windows + IIS：** 使用 Helicon Zoo 或 Nginx 反向代理到 `http://localhost:5000`。
+- 上线前请将 `app.py` 中的 `debug=True` 改为 `debug=False`。
+- Windows + IIS 可使用 Helicon Zoo 或 Nginx 反向代理到 `http://localhost:5000`。
+- 内网离线部署时，`admin.html` 中的 QRCode.js 走 CDN，需要替换为本地文件。
+- 定期备份 `data/database.sqlite` 即可保全全部业务数据；`data/secret_key` 保存会话密钥，丢失后所有登录会话失效（不影响业务数据）。
 
-上线前将 `app.py` 中 `debug=True` 改为 `debug=False`。
+## 使用注意
 
-## API 接口文档
+- 本系统面向内网使用，管理后台依赖管理员账号，请勿直接暴露到公网。
+- `data/`、`exports/` 及 SQLite 文件已在 `.gitignore` 中排除，业务数据不会随仓库上传。
+- 启动脚本已改为相对路径（以脚本所在目录为工作目录），依赖 `PATH` 中的 `python` 命令；若系统未配置，请自行安装 Python 并勾选 Add to PATH。
+- 升级脚本 `db_migrations/20261020_item_categories.sql` 及合并脚本已调整为“不再预置默认分类”，与程序自动升级行为保持一致；已执行过旧脚本的数据库不受影响。
 
-### 领用记录 `/api/records`
+## 更新日志
 
-| 方法 | 路径 | 说明 |
-|-----|------|------|
-| GET | `/api/records` | 查询记录列表（支持筛选） |
-| POST | `/api/records` | 提交新记录 |
-| PATCH | `/api/records?id=` | 修改指定记录 |
-| DELETE | `/api/records?id=` | 删除指定记录 |
+版本与功能变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-**GET 查询参数：**
+## 许可
 
-| 参数 | 说明 |
-|-----|------|
-| `start_date` | 开始日期，格式 `YYYY-MM-DD` |
-| `end_date` | 结束日期，格式 `YYYY-MM-DD` |
-| `item_name` | 品名关键词（模糊匹配） |
-| `department` | 部门关键词（模糊匹配） |
-| `person` | 领用人关键词（模糊匹配） |
-
-**GET 响应示例：**
-```json
-[
-  {
-    "id": 1,
-    "date": "2026-04-10",
-    "item_name": "中性笔（黑色）",
-    "quantity": 2,
-    "unit": "支",
-    "department": "市场营销中心",
-    "person": "张三",
-    "remark": "急用",
-    "created_at": "2026-04-10 14:30:00"
-  }
-]
-```
-
-**POST 请求体：**
-```json
-{
-  "date": "2026-04-10",
-  "item_name": "中性笔（黑色）",
-  "quantity": 2,
-  "unit": "支",
-  "department": "市场营销中心",
-  "person": "张三",
-  "remark": "急用"
-}
-```
-
-**PATCH 请求体（所有字段可选，只传需要修改的）：**
-```json
-{
-  "date": "2026-04-11",
-  "item_name": "A4打印纸",
-  "quantity": 5,
-  "unit": "包",
-  "department": "产品研发部",
-  "person": "李四",
-  "remark": ""
-}
-```
-
-### 物品管理 `/api/items`
-
-| 方法 | 路径 | 说明 |
-|-----|------|------|
-| GET | `/api/items` | 获取物品列表 |
-| POST | `/api/items` | 添加物品 |
-| PATCH | `/api/items?id=` | 修改物品名称 |
-| DELETE | `/api/items?id=` | 删除物品 |
-
-**POST / PATCH 请求体：**
-```json
-{ "name": "新物品名称" }
-```
-
-### 部门管理 `/api/departments`
-
-| 方法 | 路径 | 说明 |
-|-----|------|------|
-| GET | `/api/departments` | 获取部门列表 |
-| POST | `/api/departments` | 添加部门 |
-| PATCH | `/api/departments?id=` | 修改部门名称 |
-| DELETE | `/api/departments?id=` | 删除部门 |
-
-**POST / PATCH 请求体：**
-```json
-{ "name": "新部门名称" }
-```
-
-### 统计 `/api/stats`
-
-| 方法 | 路径 | 说明 |
-|-----|------|------|
-| GET | `/api/stats` | 获取统计数据 |
-
-**响应示例：**
-```json
-{"total": 100, "today": 5, "month": 30}
-```
-
-### 导出 `/api/export`
-
-| 方法 | 路径 | 说明 |
-|-----|------|------|
-| GET | `/api/export` | 导出 Excel（CSV 格式） |
-
-**查询参数：** `start_date`、`end_date`、`department`（均为可选）
-
-## 预置数据
-
-首次运行（数据库为空）时自动初始化：
-
-**常用物品（16种）**
-中性笔（黑色）、中性笔（红色）、铅笔、橡皮、A4打印纸、笔记本、便利贴、文件夹、订书机、订书钉、回形针、长尾夹、剪刀、胶水、胶带、计算器
-
-**部门（19个）**
-市场营销中心、城市运营事业部、智慧基建事业部、运维事业部、泛政务行业部、呼叫中心业务部、融媒体运营业务部、城市更新业务部、大交通业务部、智慧医疗业务部、政法安全产品部、数据运营创新部、视觉创新部、智慧能源创新部、综合项目一部、综合项目四部、共享交付部、产品研发部、研究院(如如栈)
-
-## 数据库表结构
-
-```sql
--- 领用记录表
-CREATE TABLE records (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    date       TEXT    NOT NULL,        -- 领用日期（YYYY-MM-DD）
-    item_name  TEXT    NOT NULL,        -- 物品名称
-    quantity   INTEGER NOT NULL,        -- 领用数量
-    unit       TEXT,                    -- 单位（默认"个"）
-    department TEXT,                    -- 部门
-    person     TEXT    NOT NULL,        -- 领用人
-    remark     TEXT,                    -- 备注
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
--- 物品列表
-CREATE TABLE items (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    name       TEXT NOT NULL UNIQUE,    -- 物品名称
-    code       TEXT,                    -- 物品编码（预留字段）
-    category   TEXT,                    -- 物品分类（预留字段）
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
--- 部门列表
-CREATE TABLE departments (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    name       TEXT NOT NULL UNIQUE,   -- 部门名称
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-## 文件说明
-
-| 文件 | 说明 |
-|-----|------|
-| `app.py` | 主程序，包含全部路由、API 和数据库初始化逻辑 |
-| `start.bat` | Windows 批处理启动脚本 |
-| `data/` | SQLite 数据库文件存放目录（自动创建） |
-| `exports/` | 导出 CSV 文件存放目录（自动创建） |
+仅供内部办公使用。

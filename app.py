@@ -7,37 +7,86 @@ import io
 import os
 import sqlite3
 import uuid
-from datetime import date, datetime
+from contextlib import closing
+from datetime import date, datetime, timedelta
+from functools import wraps
 
-from flask import Flask, abort, jsonify, render_template, request, send_file
+from flask import (
+    Flask,
+    abort,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    url_for,
+)
+from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
 BASE_DIR = os.path.dirname(__file__)
+
+
+def load_secret_key():
+    """Keep the session key stable across restarts; the file lives in the ignored data/ directory."""
+    env_key = os.environ.get("SECRET_KEY")
+    if env_key:
+        return env_key
+    key_file = os.path.join(BASE_DIR, "data", "secret_key")
+    try:
+        with open(key_file, "r", encoding="utf-8") as handle:
+            key = handle.read().strip()
+        if key:
+            return key
+    except OSError:
+        pass
+    key = uuid.uuid4().hex + uuid.uuid4().hex
+    try:
+        os.makedirs(os.path.dirname(key_file), exist_ok=True)
+        with open(key_file, "w", encoding="utf-8") as handle:
+            handle.write(key)
+    except OSError:
+        pass
+    return key
+
+
 app.config["DATABASE"] = os.path.join(BASE_DIR, "data", "database.sqlite")
 app.config["EXPORTS"] = os.path.join(BASE_DIR, "exports")
+app.config["SECRET_KEY"] = load_secret_key()
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
 
 os.makedirs(os.path.dirname(app.config["DATABASE"]), exist_ok=True)
 os.makedirs(app.config["EXPORTS"], exist_ok=True)
 
-DEFAULT_ITEMS = [
-    "中性笔（黑色）", "中性笔（红色）", "铅笔", "橡皮",
-    "A4打印纸", "笔记本", "便利贴", "文件夹",
-    "订书机", "订书钉", "回形针", "长尾夹",
-    "剪刀", "胶水", "胶带", "计算器",
-]
+# 初始化不再预置任何物品、部门或分类数据，安装后由管理员自行维护。
+# 运行时缺省分类仍沿用“办公用品”，仅在业务确实需要时按需创建。
+DEFAULT_CATEGORY_NAME = "办公用品"
+DEFAULT_ADMIN_USERNAME = "admin"
+DEFAULT_ADMIN_PASSWORD = "admin123"
 
-DEFAULT_DEPARTMENTS = [
-    "市场营销中心", "城市运营事业部", "智慧基建事业部", "运维事业部",
-    "泛政务行业部", "呼叫中心业务部", "融媒体运营业务部", "城市更新业务部",
-    "大交通业务部", "智慧医疗业务部", "政法安全产品部", "数据运营创新部",
-    "视觉创新部", "智慧能源创新部", "综合项目一部", "综合项目四部",
-    "共享交付部", "产品研发部", "研究院(如如栈)",
-]
+PROJECT_FIELDS = (
+    ("project_code", "项目编码", 100),
+    ("project_name", "项目名称", 200),
+    ("project_manager", "项目经理", 100),
+)
 
+ITEM_SELECT = """
+    SELECT i.*, COALESCE(c.project_info_required, 0) AS project_info_required
+    FROM items i LEFT JOIN categories c ON c.id = i.category_id
+"""
+
+RETURN_SELECT = """
+    SELECT rr.*, r.project_code, r.project_name, r.project_manager
+    FROM return_records rr LEFT JOIN records r ON r.id = rr.record_id
+"""
 
 def get_db():
     conn = sqlite3.connect(app.config["DATABASE"], timeout=30)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
@@ -81,6 +130,7 @@ def ensure_column(conn, table, column_sql):
 def init_db():
     conn = get_db()
     cur = conn.cursor()
+    conn.execute("BEGIN IMMEDIATE")
 
     cur.execute(
         """
@@ -177,36 +227,126 @@ def init_db():
     cur.execute("CREATE INDEX IF NOT EXISTS idx_return_records_record_id ON return_records(record_id)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_return_records_result ON return_records(result)")
 
-    cur.execute("SELECT COUNT(*) FROM items")
-    if cur.fetchone()[0] == 0:
-        for name in DEFAULT_ITEMS:
-            cur.execute("INSERT OR IGNORE INTO items (name) VALUES (?)", (name,))
-
-    cur.execute("SELECT COUNT(*) FROM departments")
-    if cur.fetchone()[0] == 0:
-        for name in DEFAULT_DEPARTMENTS:
-            cur.execute("INSERT OR IGNORE INTO departments (name) VALUES (?)", (name,))
-
-    cur.execute(
-        """
-        UPDATE records
-        SET item_id = (
-            SELECT id FROM items WHERE items.name = records.item_name LIMIT 1
+    # 初始化只保留管理员账号，不预置任何物品、部门或分类数据。
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS admins (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME
         )
-        WHERE item_id IS NULL
-          AND item_name IS NOT NULL
-          AND item_name <> ''
-        """
-    )
-    cur.execute(
-        """
-        UPDATE records
-        SET item_category = (
-            SELECT category FROM items WHERE items.id = records.item_id LIMIT 1
+    """)
+    cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_admins_username ON admins(username)")
+    cur.execute("CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY)")
+    cur.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('admin_account_v1')")
+    if not cur.execute("SELECT 1 FROM admins LIMIT 1").fetchone():
+        admin_username = (os.environ.get("ADMIN_USERNAME") or DEFAULT_ADMIN_USERNAME).strip() or DEFAULT_ADMIN_USERNAME
+        admin_password = os.environ.get("ADMIN_PASSWORD") or DEFAULT_ADMIN_PASSWORD
+        cur.execute(
+            "INSERT INTO admins (username, password_hash, created_at) VALUES (?, ?, ?)",
+            (admin_username, generate_password_hash(admin_password), now_str()),
         )
-        WHERE item_category IS NULL AND item_id IS NOT NULL
-        """
-    )
+        if not app.config.get("TESTING"):
+            print(f"[初始化] 已创建管理员账号：{admin_username}（初始密码：{admin_password}），请登录后立即修改密码。")
+
+    # Link legacy records once. Later-created items must not silently adopt manual records.
+    cur.execute("CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY)")
+    if not cur.execute("SELECT 1 FROM app_migrations WHERE name = 'default_office_category_v1'").fetchone():
+        cur.execute(
+            """
+            UPDATE records
+            SET item_id = (
+                SELECT id FROM items WHERE items.name = records.item_name LIMIT 1
+            )
+            WHERE item_id IS NULL
+              AND item_name IS NOT NULL
+              AND item_name <> ''
+            """
+        )
+    # Initialize legacy categories before applying the current record synchronization rule.
+    cur.execute("CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY)")
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    ensure_column(conn, "items", "category_id INTEGER REFERENCES categories(id)")
+    if not cur.execute("SELECT 1 FROM app_migrations WHERE name = 'item_categories_v1'").fetchone():
+        for row in cur.execute("SELECT DISTINCT TRIM(category) AS name FROM items WHERE TRIM(COALESCE(category, '')) <> ''").fetchall():
+            cur.execute("INSERT OR IGNORE INTO categories (name) VALUES (?)", (row["name"],))
+        cur.execute("""
+            UPDATE items SET category = COALESCE(NULLIF(TRIM(category), ''), ?)
+        """, (DEFAULT_CATEGORY_NAME,))
+        cur.execute("UPDATE items SET category_id = (SELECT id FROM categories WHERE name = items.category)")
+        cur.execute("INSERT INTO app_migrations (name) VALUES ('item_categories_v1')")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_items_category_id ON items(category_id)")
+
+    ensure_column(conn, "categories", "project_info_required INTEGER NOT NULL DEFAULT 0")
+    for field, _label, _limit in PROJECT_FIELDS:
+        ensure_column(conn, "records", f"{field} TEXT NOT NULL DEFAULT ''")
+    ensure_column(conn, "records", "project_info_required INTEGER NOT NULL DEFAULT 0")
+    cur.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('item_project_info_v1')")
+
+    if not cur.execute("SELECT 1 FROM app_migrations WHERE name = 'default_office_category_v1'").fetchone():
+        # 仅在存在历史业务数据时补齐默认分类与历史空分类；全新安装不预置任何分类。
+        legacy_rows = cur.execute(
+            "SELECT (SELECT COUNT(*) FROM items) + (SELECT COUNT(*) FROM records) + (SELECT COUNT(*) FROM return_records)"
+        ).fetchone()[0]
+        if legacy_rows:
+            cur.execute("INSERT OR IGNORE INTO categories (name) VALUES (?)", (DEFAULT_CATEGORY_NAME,))
+            cur.execute("""
+                INSERT OR IGNORE INTO categories (name)
+                SELECT DISTINCT TRIM(i.category) FROM items i
+                WHERE TRIM(COALESCE(i.category, '')) <> ''
+                  AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.id = i.category_id)
+            """)
+            cur.execute("""
+                UPDATE items
+                SET category = COALESCE(
+                    (SELECT c.name FROM categories c WHERE c.id = items.category_id),
+                    NULLIF(TRIM(category), ''), ?
+                )
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM categories c WHERE c.id = items.category_id AND c.name = items.category
+                )
+            """, (DEFAULT_CATEGORY_NAME,))
+            cur.execute("""
+                UPDATE items SET category_id = (SELECT id FROM categories WHERE name = items.category)
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM categories c WHERE c.id = items.category_id AND c.name = items.category
+                )
+            """)
+            cur.execute("UPDATE records SET item_category = ? WHERE TRIM(COALESCE(item_category, '')) = ''", (DEFAULT_CATEGORY_NAME,))
+            cur.execute("UPDATE return_records SET item_category = ? WHERE TRIM(COALESCE(item_category, '')) = ''", (DEFAULT_CATEGORY_NAME,))
+        cur.execute("INSERT INTO app_migrations (name) VALUES ('default_office_category_v1')")
+
+    if not cur.execute("SELECT 1 FROM app_migrations WHERE name = 'sync_record_categories_v1'").fetchone():
+        cur.execute("""
+            UPDATE records
+            SET item_category = (
+                SELECT c.name FROM items i JOIN categories c ON c.id = i.category_id
+                WHERE i.id = records.item_id
+            )
+            WHERE EXISTS (
+                SELECT 1 FROM items i JOIN categories c ON c.id = i.category_id
+                WHERE i.id = records.item_id AND records.item_category IS NOT c.name
+            )
+        """)
+        cur.execute("""
+            UPDATE return_records
+            SET item_category = (
+                SELECT r.item_category FROM records r WHERE r.id = return_records.record_id
+            )
+            WHERE EXISTS (
+                SELECT 1 FROM records r JOIN items i ON i.id = r.item_id
+                JOIN categories c ON c.id = i.category_id
+                WHERE r.id = return_records.record_id AND return_records.item_category IS NOT r.item_category
+            )
+        """)
+        cur.execute("INSERT INTO app_migrations (name) VALUES ('sync_record_categories_v1')")
 
     conn.commit()
     conn.close()
@@ -220,6 +360,7 @@ def item_to_dict(row):
     data["stock_qty"] = int(data.get("stock_qty") or 0)
     data["warn_qty"] = int(data.get("warn_qty") or 0)
     data["needs_return"] = int(data.get("needs_return") or 0)
+    data["project_info_required"] = int(data.get("project_info_required") or 0)
     return data
 
 
@@ -236,6 +377,9 @@ def record_to_dict(row):
     data["return_result"] = data.get("return_result") or ""
     data["returned_at"] = data.get("returned_at") or ""
     data["updated_at"] = data.get("updated_at") or ""
+    data["project_info_required"] = int(data.get("project_info_required") or 0)
+    for field, _label, _limit in PROJECT_FIELDS:
+        data[field] = data.get(field) or ""
     return data
 
 
@@ -244,19 +388,22 @@ def return_record_to_dict(row):
     data["unit"] = data.get("unit") or "个"
     data["department"] = data.get("department") or ""
     data["remark"] = data.get("remark") or ""
+    data["item_category"] = data.get("item_category") or ""
     data["result"] = data.get("result") or ""
     data["result_label"] = "已归还" if data["result"] == "returned" else "丢失" if data["result"] == "lost" else data["result"]
+    for field, _label, _limit in PROJECT_FIELDS:
+        data[field] = data.get(field) or ""
     return data
 
 
 def fetch_item_by_name(conn, name):
-    cur = conn.execute("SELECT * FROM items WHERE name = ?", (name,))
+    cur = conn.execute(ITEM_SELECT + " WHERE i.name = ?", (name,))
     row = cur.fetchone()
     return item_to_dict(row) if row else None
 
 
 def fetch_item_by_id(conn, item_id):
-    cur = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,))
+    cur = conn.execute(ITEM_SELECT + " WHERE i.id = ?", (item_id,))
     row = cur.fetchone()
     return item_to_dict(row) if row else None
 
@@ -273,11 +420,195 @@ def fetch_record_by_token(conn, token):
     return record_to_dict(row) if row else None
 
 
-def json_error(message, code=400):
-    return jsonify({"error": message}), code
+def json_error(message, code=400, **extra):
+    return jsonify({"error": message, **extra}), code
+
+
+def current_admin():
+    """Return the administrator bound to the current session, or None."""
+    admin_id = session.get("admin_id")
+    if not admin_id:
+        return None
+    with closing(get_db()) as conn:
+        row = conn.execute("SELECT id, username FROM admins WHERE id = ?", (admin_id,)).fetchone()
+    return dict_from_row(row) if row else None
+
+
+def require_admin():
+    """Return an error response when the current session is not an administrator."""
+    if current_admin():
+        return None
+    return json_error("请先登录", 401)
+
+
+def login_required(view):
+    """Protect admin pages and APIs; session cookies are enough for this internal tool."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        guard = require_admin()
+        if guard is not None:
+            if request.path.startswith("/api/"):
+                return guard
+            target = request.full_path if request.query_string else request.path
+            return redirect(url_for("login", next=target))
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def project_values(data, required, previous=None):
+    values = []
+    for field, label, limit in PROJECT_FIELDS:
+        value = data.get(field, (previous or {}).get(field, "")) or ""
+        if not isinstance(value, str):
+            raise ValueError(f"{label}必须为文本")
+        value = value.strip()
+        if required and not value:
+            raise ValueError(f"请填写{label}")
+        if len(value) > limit:
+            raise ValueError(f"{label}不能超过 {limit} 个字符")
+        values.append(value)
+    return values
+
+
+def resolve_category(conn, data, default=False):
+    if "category_id" in data and data["category_id"] not in (None, ""):
+        return conn.execute("SELECT * FROM categories WHERE id = ?", (parse_int(data["category_id"], -1),)).fetchone()
+    if str(data.get("category") or "").strip():
+        return conn.execute("SELECT * FROM categories WHERE name = ?", (str(data["category"] or "").strip(),)).fetchone()
+    if default:
+        conn.execute("INSERT OR IGNORE INTO categories (name) VALUES (?)", (DEFAULT_CATEGORY_NAME,))
+        return conn.execute("SELECT * FROM categories WHERE name = ?", (DEFAULT_CATEGORY_NAME,)).fetchone()
+    return None
+
+
+def sync_record_categories(conn, item_ids):
+    """Run inside the caller's transaction; preserve every field except classification."""
+    ids = list(set(item_ids))
+    for offset in range(0, len(ids), 500):
+        batch = ids[offset:offset + 500]
+        marks = ','.join('?' for _ in batch)
+        conn.execute(f"""
+            UPDATE records SET item_category = (
+                SELECT c.name FROM items i JOIN categories c ON c.id = i.category_id
+                WHERE i.id = records.item_id
+            )
+            WHERE item_id IN ({marks}) AND EXISTS (
+                SELECT 1 FROM items i JOIN categories c ON c.id = i.category_id
+                WHERE i.id = records.item_id AND records.item_category IS NOT c.name
+            )
+        """, batch)
+        conn.execute(f"""
+            UPDATE return_records SET item_category = (
+                SELECT r.item_category FROM records r WHERE r.id = return_records.record_id
+            )
+            WHERE record_id IN (SELECT id FROM records WHERE item_id IN ({marks}))
+              AND item_category IS NOT (
+                SELECT r.item_category FROM records r WHERE r.id = return_records.record_id
+              )
+        """, batch)
+
+
+def record_filters(date_column):
+    """Share filters between the record lists and their CSV exports."""
+    clauses, params = [], []
+    for key, operator, column in [
+        ("start_date", ">=", date_column), ("end_date", "<=", date_column),
+        ("item_name", "LIKE", "item_name"), ("department", "LIKE", "department"),
+        ("person", "LIKE", "person"), ("category", "=", "item_category"),
+        ("project_code", "LIKE", "project_code"), ("project_name", "LIKE", "project_name"),
+    ]:
+        value = request.args.get(key)
+        if value:
+            clauses.append(f" AND {column} {operator} ?")
+            params.append(f"%{value}%" if operator == "LIKE" else value)
+    if request.args.get("category_empty") == "1":
+        clauses.append(" AND COALESCE(item_category, '') = ''")
+    project_keyword = (request.args.get("project_keyword") or "").strip()
+    if project_keyword:
+        clauses.append(" AND (project_code LIKE ? OR project_name LIKE ? OR project_manager LIKE ?)")
+        params.extend([f"%{project_keyword}%"] * 3)
+    return "".join(clauses), params
+
+
+@app.route("/api/categories", methods=["GET", "POST", "PATCH", "DELETE"])
+def api_categories():
+    if request.method != "GET":
+        guard = require_admin()
+        if guard is not None:
+            return guard
+    with closing(get_db()) as conn, conn:
+        try:
+            if request.method == "GET":
+                rows = [dict(row) for row in conn.execute("""
+                    SELECT c.id, c.name, c.project_info_required, COUNT(i.id) AS item_count
+                    FROM categories c LEFT JOIN items i ON i.category_id = c.id
+                    GROUP BY c.id ORDER BY c.id
+                """)]
+                scope = request.args.get("scope")
+                if scope in {"records", "returns"}:
+                    table = "records" if scope == "records" else "return_records"
+                    names = {row["name"] for row in rows}
+                    for row in conn.execute(f"SELECT DISTINCT COALESCE(item_category, '') AS name FROM {table} ORDER BY name"):
+                        if row["name"] not in names:
+                            rows.append({"id": None, "name": row["name"], "item_count": 0})
+                return jsonify(rows)
+            conn.execute("BEGIN IMMEDIATE")
+            data = request.get_json(silent=True) or {}
+            category_id = request.args.get("id", type=int)
+            if request.method in {"PATCH", "DELETE"}:
+                if not conn.execute("SELECT 1 FROM categories WHERE id = ?", (category_id,)).fetchone():
+                    return json_error("分类不存在", 404)
+            if request.method == "DELETE":
+                if conn.execute("SELECT 1 FROM items WHERE category_id = ? LIMIT 1", (category_id,)).fetchone():
+                    return json_error("该分类下还有物品，请先转移物品后再删除")
+                conn.execute("DELETE FROM categories WHERE id = ?", (category_id,))
+                return jsonify({"message": "删除成功"})
+            existing = conn.execute("SELECT * FROM categories WHERE id = ?", (category_id,)).fetchone()
+            name = str(data.get("name", existing["name"] if existing else "") or "").strip()
+            required = int(parse_bool(data.get("project_info_required", existing["project_info_required"] if existing else 0)))
+            if not name or len(name) > 50 or any(ord(ch) < 32 for ch in name):
+                return json_error("分类名称须为 1～50 个字符，不能包含控制字符")
+            if request.method == "POST":
+                cursor = conn.execute("INSERT INTO categories (name, project_info_required) VALUES (?, ?)", (name, required))
+                return jsonify({"id": cursor.lastrowid, "message": "添加成功"})
+            conn.execute("UPDATE categories SET name = ?, project_info_required = ? WHERE id = ?", (name, required, category_id))
+            conn.execute("UPDATE items SET category = ?, updated_at = ? WHERE category_id = ?", (name, now_str(), category_id))
+            if name != existing["name"]:
+                sync_record_categories(conn, [row[0] for row in conn.execute("SELECT id FROM items WHERE category_id = ?", (category_id,))])
+            return jsonify({"message": "修改成功"})
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            return json_error("该分类名称已存在")
+
+
+@app.route("/api/items/batch-category", methods=["PATCH"])
+def batch_item_category():
+    guard = require_admin()
+    if guard is not None:
+        return guard
+    data = request.get_json(silent=True) or {}
+    ids = data.get("item_ids")
+    if not isinstance(ids, list) or not ids or any(type(value) is not int or value <= 0 for value in ids):
+        return json_error("请选择需要分类的物品")
+    ids = list(set(ids))
+    try:
+        with closing(get_db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            category = resolve_category(conn, data)
+            if not category:
+                return json_error("请选择有效分类")
+            marks = ",".join("?" for _ in ids)
+            if conn.execute(f"SELECT COUNT(*) FROM items WHERE id IN ({marks})", ids).fetchone()[0] != len(ids):
+                return json_error("部分物品不存在，请刷新后重试")
+            conn.execute(f"UPDATE items SET category_id = ?, category = ?, updated_at = ? WHERE id IN ({marks})", [category["id"], category["name"], now_str(), *ids])
+            sync_record_categories(conn, ids)
+            return jsonify({"message": "分类调整成功", "count": len(ids)})
+    except sqlite3.DatabaseError:
+        return json_error("分类调整失败，已回滚本次修改，请重试", 500)
 
 
 @app.route("/")
+@login_required
 def index():
     return render_template("admin.html")
 
@@ -288,6 +619,7 @@ def apply():
 
 
 @app.route("/records_manage")
+@login_required
 def records_manage():
     return render_template("records_manage.html")
 
@@ -297,40 +629,80 @@ def return_page(token):
     return render_template("return.html", token=token)
 
 
+@app.route("/login")
+def login():
+    if current_admin():
+        return redirect(url_for("index"))
+    return render_template("login.html", next_url=request.args.get("next") or "/")
+
+
+@app.route("/api/login", methods=["POST"])
+def api_login():
+    data = request.get_json(silent=True) or {}
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+    if not username or not password:
+        return json_error("请输入用户名和密码")
+    with closing(get_db()) as conn:
+        row = conn.execute("SELECT * FROM admins WHERE username = ?", (username,)).fetchone()
+    if not row or not check_password_hash(row["password_hash"], password):
+        return json_error("用户名或密码错误", 401)
+    session.clear()
+    session["admin_id"] = row["id"]
+    session["admin_username"] = row["username"]
+    session.permanent = True
+    return jsonify({"message": "登录成功", "username": row["username"]})
+
+
+@app.route("/api/logout", methods=["POST"])
+def api_logout():
+    session.clear()
+    return jsonify({"message": "已退出登录"})
+
+
+@app.route("/api/account")
+def api_account():
+    admin = current_admin()
+    if not admin:
+        return json_error("请先登录", 401)
+    return jsonify(admin)
+
+
+@app.route("/api/account/password", methods=["POST"])
+def api_change_password():
+    admin = current_admin()
+    if not admin:
+        return json_error("请先登录", 401)
+    data = request.get_json(silent=True) or {}
+    old_password = data.get("old_password") or ""
+    new_password = data.get("new_password") or ""
+    if len(new_password) < 6:
+        return json_error("新密码至少 6 位")
+    with closing(get_db()) as conn, conn:
+        row = conn.execute("SELECT * FROM admins WHERE id = ?", (admin["id"],)).fetchone()
+        if not row or not check_password_hash(row["password_hash"], old_password):
+            return json_error("原密码不正确")
+        conn.execute(
+            "UPDATE admins SET password_hash = ?, updated_at = ? WHERE id = ?",
+            (generate_password_hash(new_password), now_str(), admin["id"]),
+        )
+    return jsonify({"message": "密码已修改"})
+
+
 @app.route("/api/records", methods=["GET", "POST", "PATCH", "DELETE"])
 def api_records():
+    if request.method in {"GET", "PATCH", "DELETE"}:
+        guard = require_admin()
+        if guard is not None:
+            return guard
     conn = get_db()
     cur = conn.cursor()
 
     if request.method == "GET":
-        start_date = request.args.get("start_date")
-        end_date = request.args.get("end_date")
-        item_name = request.args.get("item_name")
-        department = request.args.get("department")
-        person = request.args.get("person")
-
-        sql = "SELECT * FROM records WHERE 1=1"
-        params = []
-
-        if start_date:
-            sql += " AND date >= ?"
-            params.append(start_date)
-        if end_date:
-            sql += " AND date <= ?"
-            params.append(end_date)
-        if item_name:
-            sql += " AND item_name LIKE ?"
-            params.append(f"%{item_name}%")
-        if department:
-            sql += " AND department LIKE ?"
-            params.append(f"%{department}%")
-        if person:
-            sql += " AND person LIKE ?"
-            params.append(f"%{person}%")
-
-        sql += " ORDER BY date DESC, created_at DESC"
-        cur.execute(sql, params)
-        rows = [record_to_dict(row) for row in cur.fetchall()]
+        filters, params = record_filters("date")
+        rows = [record_to_dict(row) for row in conn.execute(
+            "SELECT * FROM records WHERE 1=1" + filters + " ORDER BY date DESC, created_at DESC", params
+        )]
         conn.close()
         return jsonify(rows)
 
@@ -354,13 +726,21 @@ def api_records():
         try:
             conn.execute("BEGIN IMMEDIATE")
             item = fetch_item_by_name(conn, item_name)
+            category = resolve_category(conn, {}, default=True) if not item else None
+            project_required = item["project_info_required"] if item else category["project_info_required"]
+            try:
+                projects = project_values(data, project_required)
+            except ValueError as exc:
+                conn.rollback()
+                conn.close()
+                return json_error(str(exc), project_info_required=project_required)
             if item and item["stock_enabled"] and item["stock_qty"] < quantity:
                 conn.rollback()
                 conn.close()
                 return json_error("库存不足，无法领用")
 
             item_id = item["id"] if item else None
-            item_category = (item.get("category") or "") if item else ""
+            item_category = (item.get("category") or DEFAULT_CATEGORY_NAME) if item else category["name"]
             stock_enabled = item["stock_enabled"] if item else 0
             return_required = 1 if item and item["needs_return"] else 0
             return_status = "pending" if return_required else "none"
@@ -372,14 +752,15 @@ def api_records():
                 INSERT INTO records (
                     date, item_name, quantity, unit, department, person, remark,
                     item_id, item_category, stock_enabled, return_required,
-                    return_status, return_token, created_at, updated_at
+                    return_status, return_token, created_at, updated_at,
+                    project_code, project_name, project_manager, project_info_required
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record_date, item_name, quantity, unit, department, person, remark,
                     item_id, item_category, stock_enabled, return_required,
-                    return_status, return_token, now, now,
+                    return_status, return_token, now, now, *projects, project_required,
                 ),
             )
             new_id = cur.lastrowid
@@ -436,11 +817,20 @@ def api_records():
                 conn.close()
                 return json_error("已处理记录不允许直接修改")
 
-            new_item = fetch_item_by_name(conn, item_name)
-            if not new_item:
+            # An unchanged manual name stays manual even if an item was added later.
+            keep_manual = old_record.get("item_id") is None and old_record["item_name"] == item_name
+            new_item = None if keep_manual else fetch_item_by_name(conn, item_name)
+            category = resolve_category(conn, {}, default=True) if not new_item else None
+            same_item = (old_record.get("item_id") == new_item["id"]) if new_item else old_record["item_name"] == item_name
+            project_required = old_record["project_info_required"] if same_item else (
+                new_item["project_info_required"] if new_item else category["project_info_required"]
+            )
+            try:
+                projects = project_values(data, project_required, previous=old_record if same_item else None)
+            except ValueError as exc:
                 conn.rollback()
                 conn.close()
-                return json_error("物品不存在")
+                return json_error(str(exc), project_info_required=project_required)
 
             old_item = None
             if old_record.get("item_id"):
@@ -459,22 +849,30 @@ def api_records():
                     (old_record["quantity"], now_str(), old_item["id"]),
                 )
 
-            if new_item["stock_enabled"] and new_item["stock_qty"] < quantity:
+            # Reload after restoring the old quantity, including edits of the same item.
+            if new_item:
+                new_item = fetch_item_by_id(conn, new_item["id"])
+
+            if new_item and new_item["stock_enabled"] and new_item["stock_qty"] < quantity:
                 conn.rollback()
                 conn.close()
                 return json_error("库存不足，无法保存")
 
-            if new_item["stock_enabled"]:
+            if new_item and new_item["stock_enabled"]:
                 cur.execute(
                     "UPDATE items SET stock_qty = stock_qty - ?, updated_at = ? WHERE id = ?",
                     (quantity, now_str(), new_item["id"]),
                 )
 
-            return_required = 1 if new_item["needs_return"] else 0
+            return_required = 1 if new_item and new_item["needs_return"] else 0
             return_status = "pending" if return_required else "none"
             return_token = old_record.get("return_token") if return_required else None
             if return_required and not return_token:
                 return_token = uuid.uuid4().hex
+
+            item_category = (new_item.get("category") or DEFAULT_CATEGORY_NAME) if new_item else (
+                (old_record["item_category"] or DEFAULT_CATEGORY_NAME) if same_item else category["name"]
+            )
 
             cur.execute(
                 """
@@ -482,13 +880,14 @@ def api_records():
                 SET date = ?, item_name = ?, quantity = ?, unit = ?, department = ?, person = ?, remark = ?,
                     item_id = ?, item_category = ?, stock_enabled = ?, return_required = ?,
                     return_status = ?, return_token = ?, return_result = NULL,
-                    returned_at = NULL, updated_at = ?
+                    returned_at = NULL, updated_at = ?,
+                    project_code = ?, project_name = ?, project_manager = ?, project_info_required = ?
                 WHERE id = ?
                 """,
                 (
                     record_date, item_name, quantity, unit, department, person, remark,
-                    new_item["id"], new_item.get("category") or "", new_item["stock_enabled"], return_required,
-                    return_status, return_token, now_str(), record_id,
+                    new_item["id"] if new_item else None, item_category, new_item["stock_enabled"] if new_item else 0, return_required,
+                    return_status, return_token, now_str(), *projects, project_required, record_id,
                 ),
             )
 
@@ -545,25 +944,31 @@ def api_records():
 
 @app.route("/api/items", methods=["GET", "POST", "PATCH", "DELETE"])
 def api_items():
+    if request.method != "GET":
+        guard = require_admin()
+        if guard is not None:
+            return guard
     conn = get_db()
     cur = conn.cursor()
 
     if request.method == "GET":
-        cur.execute(
-            """
-            SELECT *
-            FROM items
-            ORDER BY stock_enabled DESC, COALESCE(category, ''), name
-            """
-        )
-        rows = [item_to_dict(row) for row in cur.fetchall()]
+        category_id = request.args.get("category_id")
+        where = " WHERE i.category_id = ?" if category_id else ""
+        rows = [item_to_dict(row) for row in conn.execute(
+            ITEM_SELECT + where + " ORDER BY i.stock_enabled DESC, i.category_id, i.name",
+            (parse_int(category_id, -1),) if category_id else (),
+        )]
         conn.close()
         return jsonify(rows)
 
     if request.method == "POST":
         data = request.get_json() or {}
         name = (data.get("name") or "").strip()
-        category = (data.get("category") or "").strip()
+        conn.execute("BEGIN IMMEDIATE")
+        category = resolve_category(conn, data, default=True)
+        if not category:
+            conn.close()
+            return json_error("请选择有效分类，暂无分类时请先添加")
         stock_enabled = 1 if parse_bool(data.get("stock_enabled")) else 0
         stock_qty = max(parse_int(data.get("stock_qty"), 0), 0)
         warn_qty = max(parse_int(data.get("warn_qty"), 0), 0)
@@ -576,10 +981,10 @@ def api_items():
         try:
             cur.execute(
                 """
-                INSERT INTO items (name, category, stock_enabled, stock_qty, warn_qty, needs_return, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO items (name, category_id, category, stock_enabled, stock_qty, warn_qty, needs_return, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (name, category, stock_enabled, stock_qty, warn_qty, needs_return, now_str()),
+                (name, category["id"], category["name"], stock_enabled, stock_qty, warn_qty, needs_return, now_str()),
             )
             new_id = cur.lastrowid
             conn.commit()
@@ -596,6 +1001,10 @@ def api_items():
             conn.close()
             return json_error("缺少物品ID")
 
+        conn.execute("BEGIN IMMEDIATE")
+        if not fetch_item_by_id(conn, item_id):
+            conn.close()
+            return json_error("物品不存在", 404)
         fields = []
         values = []
         if "name" in data:
@@ -605,9 +1014,13 @@ def api_items():
                 return json_error("物品名称不能为空")
             fields.append("name = ?")
             values.append(name)
-        if "category" in data:
-            fields.append("category = ?")
-            values.append((data.get("category") or "").strip())
+        if "category_id" in data or "category" in data:
+            category = resolve_category(conn, data, default=True)
+            if not category:
+                conn.close()
+                return json_error("请选择有效分类")
+            fields.extend(["category_id = ?", "category = ?"])
+            values.extend([category["id"], category["name"]])
         if "stock_enabled" in data:
             fields.append("stock_enabled = ?")
             values.append(1 if parse_bool(data.get("stock_enabled")) else 0)
@@ -631,6 +1044,8 @@ def api_items():
 
         try:
             cur.execute(f"UPDATE items SET {', '.join(fields)} WHERE id = ?", values)
+            if "category_id" in data or "category" in data:
+                sync_record_categories(conn, [int(item_id)])
             conn.commit()
             conn.close()
             return jsonify({"message": "修改成功"})
@@ -669,6 +1084,10 @@ def api_items():
 
 @app.route("/api/departments", methods=["GET", "POST", "PATCH", "DELETE"])
 def api_departments():
+    if request.method != "GET":
+        guard = require_admin()
+        if guard is not None:
+            return guard
     conn = get_db()
     cur = conn.cursor()
 
@@ -722,39 +1141,17 @@ def api_departments():
 
 @app.route("/api/return-records", methods=["GET", "PATCH"])
 def api_return_records():
+    guard = require_admin()
+    if guard is not None:
+        return guard
     conn = get_db()
     cur = conn.cursor()
 
     if request.method == "GET":
-        start_date = request.args.get("start_date")
-        end_date = request.args.get("end_date")
-        item_name = request.args.get("item_name")
-        department = request.args.get("department")
-        person = request.args.get("person")
-
-        sql = "SELECT * FROM return_records WHERE 1=1"
-        params = []
-        if start_date:
-            sql += " AND issue_date >= ?"
-            params.append(start_date)
-        if end_date:
-            sql += " AND issue_date <= ?"
-            params.append(end_date)
-        if item_name:
-            sql += " AND item_name LIKE ?"
-            params.append(f"%{item_name}%")
-        if department:
-            sql += " AND department LIKE ?"
-            params.append(f"%{department}%")
-        if person:
-            sql += " AND person LIKE ?"
-            params.append(f"%{person}%")
-        sql += " ORDER BY issue_date DESC, created_at DESC"
-        cur.execute(
-            sql,
-            params,
-        )
-        rows = [return_record_to_dict(row) for row in cur.fetchall()]
+        filters, params = record_filters("issue_date")
+        rows = [return_record_to_dict(row) for row in conn.execute(
+            "SELECT * FROM (" + RETURN_SELECT + ") WHERE 1=1" + filters + " ORDER BY issue_date DESC, created_at DESC", params
+        )]
         conn.close()
         return jsonify(rows)
 
@@ -775,41 +1172,20 @@ def api_return_records():
 
 @app.route("/api/return-export")
 def api_return_export():
-    start_date = request.args.get("start_date")
-    end_date = request.args.get("end_date")
-    item_name = request.args.get("item_name")
-    department = request.args.get("department")
-    person = request.args.get("person")
-
+    guard = require_admin()
+    if guard is not None:
+        return guard
     conn = get_db()
     cur = conn.cursor()
-
-    sql = "SELECT * FROM return_records WHERE 1=1"
-    params = []
-    if start_date:
-        sql += " AND issue_date >= ?"
-        params.append(start_date)
-    if end_date:
-        sql += " AND issue_date <= ?"
-        params.append(end_date)
-    if item_name:
-        sql += " AND item_name LIKE ?"
-        params.append(f"%{item_name}%")
-    if department:
-        sql += " AND department LIKE ?"
-        params.append(f"%{department}%")
-    if person:
-        sql += " AND person LIKE ?"
-        params.append(f"%{person}%")
-    sql += " ORDER BY issue_date DESC, created_at DESC"
-    cur.execute(sql, params)
+    filters, params = record_filters("issue_date")
+    cur.execute("SELECT * FROM (" + RETURN_SELECT + ") WHERE 1=1" + filters + " ORDER BY issue_date DESC, created_at DESC", params)
     rows = cur.fetchall()
     conn.close()
 
     output = io.StringIO()
     output.write("\ufeff")
     writer = csv.writer(output)
-    writer.writerow(["结果", "领用日期", "品名", "数量", "单位", "部门", "领用人", "归还日期", "备注", "登记时间"])
+    writer.writerow(["结果", "领用日期", "品名", "分类", "数量", "单位", "部门", "领用人", "归还日期", "备注", "登记时间", "项目编码", "项目名称", "项目经理"])
     for row in rows:
         data = return_record_to_dict(row)
         writer.writerow(
@@ -817,6 +1193,7 @@ def api_return_export():
                 data["result_label"],
                 data["issue_date"],
                 data["item_name"],
+                data["item_category"] or "未分类",
                 data["quantity"],
                 data["unit"] or "个",
                 data["department"] or "",
@@ -824,6 +1201,9 @@ def api_return_export():
                 data["return_date"],
                 data["remark"] or "",
                 data["created_at"],
+                data["project_code"],
+                data["project_name"],
+                data["project_manager"],
             ]
         )
 
@@ -903,7 +1283,7 @@ def api_returns(token):
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                latest["id"], latest.get("item_id"), latest["item_name"], latest.get("item_category") or "",
+                latest["id"], latest.get("item_id"), latest["item_name"], latest.get("item_category") or DEFAULT_CATEGORY_NAME,
                 latest["quantity"], latest.get("unit") or "个", latest.get("department") or "",
                 latest["person"], latest["date"], today_str(), action, result_remark, now_str(), now_str(),
             ),
@@ -928,6 +1308,9 @@ def api_returns(token):
 
 @app.route("/api/stats")
 def api_stats():
+    guard = require_admin()
+    if guard is not None:
+        return guard
     scope = request.args.get("scope", "records")
     conn = get_db()
     cur = conn.cursor()
@@ -1019,39 +1402,27 @@ def api_stats():
 
 @app.route("/api/export")
 def api_export():
-    start_date = request.args.get("start_date")
-    end_date = request.args.get("end_date")
-    department = request.args.get("department")
-
+    guard = require_admin()
+    if guard is not None:
+        return guard
     conn = get_db()
     cur = conn.cursor()
-
-    sql = "SELECT * FROM records WHERE 1=1"
-    params = []
-    if start_date:
-        sql += " AND date >= ?"
-        params.append(start_date)
-    if end_date:
-        sql += " AND date <= ?"
-        params.append(end_date)
-    if department:
-        sql += " AND department LIKE ?"
-        params.append(f"%{department}%")
-    sql += " ORDER BY date DESC, created_at DESC"
-    cur.execute(sql, params)
+    filters, params = record_filters("date")
+    cur.execute("SELECT * FROM records WHERE 1=1" + filters + " ORDER BY date DESC, created_at DESC", params)
     rows = cur.fetchall()
     conn.close()
 
     output = io.StringIO()
     output.write("\ufeff")
     writer = csv.writer(output)
-    writer.writerow(["领用日期", "品名", "数量", "单位", "部门", "领用人", "备注", "归还状态", "登记时间"])
+    writer.writerow(["领用日期", "品名", "分类", "数量", "单位", "部门", "领用人", "备注", "归还状态", "登记时间", "项目编码", "项目名称", "项目经理"])
     for row in rows:
         data = record_to_dict(row)
         writer.writerow(
             [
                 data["date"],
                 data["item_name"],
+                data["item_category"] or "未分类",
                 data["quantity"],
                 data["unit"] or "个",
                 data["department"] or "",
@@ -1059,6 +1430,9 @@ def api_export():
                 data["remark"] or "",
                 data["return_status"],
                 data["created_at"],
+                data["project_code"],
+                data["project_name"],
+                data["project_manager"],
             ]
         )
 
@@ -1073,4 +1447,6 @@ def api_export():
 
 if __name__ == "__main__":
     init_db()
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    # 端口可通过环境变量调整：APP_PORT > PORT > 5000
+    port = int(os.environ.get("APP_PORT") or os.environ.get("PORT") or 5000)
+    app.run(host="0.0.0.0", port=port, debug=True)

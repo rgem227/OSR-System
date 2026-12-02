@@ -190,11 +190,16 @@
       </div>
 
       <div class="form-item">
+        <label for="applyCategory">物品分类</label>
+        <select id="applyCategory" onchange="changeApplyCategory()"><option value="">全部分类</option></select>
+      </div>
+      <div class="form-item">
         <label>物品名称 <span class="req">*</span></label>
         <div class="dept-wrap" id="itemWrap">
-          <input type="text" id="itemName" placeholder="输入关键词搜索物品" autocomplete="off" required>
+          <input type="text" id="itemName" placeholder="搜索或手动填写物品名称" autocomplete="off" required>
           <div class="dept-dropdown" id="itemDropdown"></div>
         </div>
+        <p id="itemCategoryHint" role="status" style="font-size:12px;color:var(--gray-500);margin-top:6px;">可选择已有物品，也可手动填写；未匹配到的物品按办公用品登记。</p>
       </div>
 
       <div class="form-item">
@@ -218,6 +223,21 @@
         <input type="text" id="person" placeholder="请输入您的姓名" required>
       </div>
 
+      <div id="applyProjectFields" hidden>
+        <div class="form-item">
+          <label for="projectCode">项目编码 <span class="req">*</span></label>
+          <input type="text" id="projectCode" maxlength="100" placeholder="请输入项目编码" disabled>
+        </div>
+        <div class="form-item">
+          <label for="projectName">项目名称 <span class="req">*</span></label>
+          <input type="text" id="projectName" maxlength="200" placeholder="请输入项目名称" disabled>
+        </div>
+        <div class="form-item">
+          <label for="projectManager">项目经理 <span class="req">*</span></label>
+          <input type="text" id="projectManager" maxlength="100" placeholder="请输入项目经理姓名" disabled>
+        </div>
+      </div>
+
       <div class="form-item">
         <label>备注</label>
         <input type="text" id="remark" placeholder="可选补充说明">
@@ -234,6 +254,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="{{ url_for('static', filename='categories.js') }}"></script>
 <script>
 function escapeHtml(text) {
   return String(text == null ? '' : text)
@@ -262,17 +283,50 @@ async function loadDepartments() {
 }
 
 async function loadItems() {
-  var res = await fetch('/api/items');
-  var data = await res.json();
-  window._ITEMS = data.map(function(item){ return item.name; });
-  bindItemEvents();
+  try {
+    var results = await Promise.all([categoryRequest('/api/items'), categoryRequest('/api/categories')]);
+    window._ITEMS = results[0];
+    window._CATEGORIES = results[1];
+    fillCategorySelect('applyCategory', results[1], '全部分类', false);
+    bindItemEvents();
+    updateApplyProjectInfo();
+  } catch (error) { toast('物品加载失败，请刷新重试', true); }
+}
+
+function changeApplyCategory() {
+  document.getElementById('itemName').value = '';
+  updateApplyProjectInfo();
+  document.getElementById('itemDropdown').classList.remove('active');
+}
+
+function setApplyProjectRequirement(required) {
+  document.getElementById('applyProjectFields').hidden = !required;
+  ['projectCode', 'projectName', 'projectManager'].forEach(function(id) {
+    var input = document.getElementById(id);
+    input.required = required;
+    input.disabled = !required;
+    if (!required) input.value = '';
+  });
+}
+
+function updateApplyProjectInfo() {
+  var name = document.getElementById('itemName').value.trim();
+  var item = (window._ITEMS || []).find(function(item) {
+    return item.name === name;
+  });
+  var office = (window._CATEGORIES || []).find(function(category) { return category.name === '办公用品'; });
+  var required = name && (item ? item.project_info_required : office && office.project_info_required);
+  setApplyProjectRequirement(!!required);
+  document.getElementById('itemCategoryHint').textContent = !name
+    ? '可选择已有物品，也可手动填写；未匹配到的物品按办公用品登记。'
+    : item ? '将按“' + item.category + '”登记。' : '未匹配到已有物品，将按办公用品登记。';
 }
 
 function bindItemEvents() {
   var input = document.getElementById('itemName');
   var dropdown = document.getElementById('itemDropdown');
   input.addEventListener('focus', function(){ showItem(input.value); });
-  input.addEventListener('input', function(){ showItem(input.value); });
+  input.addEventListener('input', function(){ updateApplyProjectInfo(); showItem(input.value); });
   document.addEventListener('click', function(e){
     if (!e.target.closest('#itemWrap')) dropdown.classList.remove('active');
   });
@@ -280,18 +334,20 @@ function bindItemEvents() {
 
 function showItem(filter) {
   var dropdown = document.getElementById('itemDropdown');
-  var filtered = window._ITEMS.filter(function(name){
-    return name.toLowerCase().indexOf(filter.toLowerCase()) !== -1;
+  var category = document.getElementById('applyCategory').value;
+  var filtered = (window._ITEMS || []).filter(function(item){
+    return (!category || String(item.category_id) === category) && item.name.toLowerCase().indexOf(filter.toLowerCase()) !== -1;
   });
   if (filtered.length === 0) {
-    dropdown.innerHTML = '<div class="dept-option no-match">无匹配物品</div>';
+    dropdown.innerHTML = '<div class="dept-option no-match">当前分类下无匹配物品，可手动填写名称。</div>';
   } else {
-    dropdown.innerHTML = filtered.map(function(name){
-      return '<div class="dept-option" data-v="' + encodeURIComponent(name) + '">' + escapeHtml(name) + '</div>';
+    dropdown.innerHTML = filtered.map(function(item){
+      return '<div class="dept-option" data-v="' + encodeURIComponent(item.name) + '">' + escapeHtml(item.name) + ' <small style="color:var(--gray-500)">（' + escapeHtml(item.category) + '）</small></div>';
     }).join('');
     dropdown.querySelectorAll('.dept-option[data-v]').forEach(function(opt){
       opt.onclick = function(){
         document.getElementById('itemName').value = decodeOptionValue(opt.dataset.v);
+        updateApplyProjectInfo();
         dropdown.classList.remove('active');
       };
     });
@@ -351,10 +407,16 @@ async function handleSubmit(e) {
     unit:       document.getElementById('unit').value || '个',
     department: document.getElementById('department').value,
     person:     document.getElementById('person').value.trim(),
-    remark:     document.getElementById('remark').value.trim()
+    remark:     document.getElementById('remark').value.trim(),
+    project_code: document.getElementById('projectCode').value.trim(),
+    project_name: document.getElementById('projectName').value.trim(),
+    project_manager: document.getElementById('projectManager').value.trim()
   };
 
   try {
+    var selected = (window._ITEMS || []).find(function(item) {
+      return item.name === data.item_name;
+    });
     var res = await fetch('/api/records', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -365,6 +427,15 @@ async function handleSubmit(e) {
       document.getElementById('formPage').style.display = 'none';
       document.getElementById('successPage').classList.add('show');
     } else {
+      if (result.project_info_required) {
+        if (selected) selected.project_info_required = 1;
+        else {
+          var office = (window._CATEGORIES || []).find(function(category) { return category.name === '办公用品'; });
+          if (office) office.project_info_required = 1;
+          else (window._CATEGORIES || (window._CATEGORIES = [])).push({name: '办公用品', project_info_required: 1});
+        }
+        setApplyProjectRequirement(true);
+      }
       toast(result.error || '提交失败', true);
     }
   } catch(e) {
@@ -378,6 +449,8 @@ async function handleSubmit(e) {
 
 function resetForm() {
   document.getElementById('applyForm').reset();
+  setApplyProjectRequirement(false);
+  updateApplyProjectInfo();
   document.getElementById('date').value = new Date().toISOString().split('T')[0];
   document.getElementById('unit').value = '个';
   document.getElementById('successPage').classList.remove('show');

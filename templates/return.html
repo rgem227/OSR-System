@@ -208,6 +208,9 @@
         <div class="field"><div class="k">数量 / 单位</div><div class="v" id="qtyUnit">--</div></div>
         <div class="field"><div class="k">部门</div><div class="v" id="department">--</div></div>
         <div class="field"><div class="k">领用人</div><div class="v" id="person">--</div></div>
+        <div class="field project-field" hidden><div class="k">项目编码</div><div class="v" id="projectCode">--</div></div>
+        <div class="field project-field" hidden><div class="k">项目名称</div><div class="v" id="projectName">--</div></div>
+        <div class="field project-field" hidden><div class="k">项目经理</div><div class="v" id="projectManager">--</div></div>
       </div>
     </div>
 
@@ -288,6 +291,10 @@ async function loadRecord() {
     document.getElementById('qtyUnit').textContent = (data.quantity || '--') + ' / ' + (data.unit || '个');
     document.getElementById('department').textContent = data.department || '--';
     document.getElementById('person').textContent = data.person || '--';
+    document.getElementById('projectCode').textContent = data.project_code || '--';
+    document.getElementById('projectName').textContent = data.project_name || '--';
+    document.getElementById('projectManager').textContent = data.project_manager || '--';
+    document.querySelectorAll('.project-field').forEach(function(field) { field.hidden = !(data.project_code || data.project_name || data.project_manager); });
     setBadge(data.return_status);
     if (data.return_status !== 'pending') {
       document.getElementById('returnBtn').disabled = true;

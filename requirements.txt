@@ -1,0 +1,5 @@
+# 运行环境依赖
+Flask>=3.0,<4.0
+
+# 生产部署（Linux / macOS，Windows 请用 waitress）
+gunicorn>=21.2; sys_platform != "win32"

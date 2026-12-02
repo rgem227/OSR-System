@@ -1,12 +1,30 @@
-# Python caches and virtual environments
+# Python 缓存、构建产物与虚拟环境
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+__pypackages__/
 .venv/
 venv/
 env/
+ENV/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
 
-# Runtime data and exports
+# 覆盖率报告
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# 运行时数据与导出（业务数据库、上传与导出文件）
 /data/
 /exports/
 *.sqlite
@@ -16,13 +34,35 @@ env/
 *.db
 *.db-*
 *.log
+*.bak
+*.tmp
+*.temp
 
-# Local environment and editor files
+# 本地环境与编辑器
 .env
 .env.*
 !.env.example
 .vscode/
 .idea/
+*.swp
+*.swo
+*~
+
+# 操作系统文件
 Thumbs.db
 Desktop.ini
 .DS_Store
+$RECYCLE.BIN/
+*.lnk
+
+# AI 代理本地约定（不随仓库分发）
+AGENTS.md
+.codex/
+.agents/
+
+# 内部详细文档（仅本地保留，不上传）
+/说明文档.md
+
+# 补丁与冲突残留
+*.orig
+*.rej
