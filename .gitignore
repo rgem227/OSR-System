@@ -67,14 +67,8 @@ AGENTS.md
 /tests/
 /requirements-dev.txt
 
-# 不再由当前升级工具使用的历史/替代迁移脚本，仅本地留档
-/db_migrations/20261020_upgrade_all.sql
-/db_migrations/20261020_verify.sql
-/db_migrations/20261022_office_default_upgrade.sql
-/db_migrations/20261022_schema_only.sql
-/db_migrations/20260827_old_db_upgrade.sql
-/db_migrations/20260827_inventory_warning.sql
-/db_migrations/20260827_inventory_return.sql
+# 数据库升级脚本仅本地留档，不随部署仓库分发
+/db_migrations/
 
 # 补丁与冲突残留
 *.orig

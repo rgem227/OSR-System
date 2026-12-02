@@ -100,10 +100,6 @@ Windows 下也可直接运行仓库内的启动脚本，均以脚本所在目录
 ├── static/                   # 前端静态资源
 │   ├── categories.js         # 分类相关交互
 │   ├── pagination.js/.css    # 共用分页组件
-├── db_migrations/            # 数据库升级脚本与升级说明
-│   ├── README.md             # 各脚本适用版本、执行方式、核对方法
-│   ├── upgrade.py            # 升级工具（备份 + 事务升级 + 核对）
-│   └── *.sql                 # 独立升级脚本
 ├── data/                     # SQLite 数据库目录（运行后自动创建，不入库）
 ├── exports/                  # CSV 导出与测试截图目录（运行后自动创建，不入库）
 ├── CHANGELOG.md              # 变更记录
@@ -119,25 +115,18 @@ Windows 下也可直接运行仓库内的启动脚本，均以脚本所在目录
 
 登录态基于 Flask 会话 Cookie（HttpOnly + SameSite=Lax），未登录访问管理接口返回 `401 {"error": "请先登录"}`，未登录访问管理页面会跳转到 `/login`。
 
-## 数据库与升级
+## 数据库
 
-数据库升级遵循“双轨制”：**程序启动时自动升级** 与 **`db_migrations/` 下的独立 SQL 脚本** 两者兼容、互不冲突。
+当前数据库结构由 `app.py` 中的 `init_db()` 统一创建和维护。首次运行 `python app.py` 会创建最新结构、索引及管理员账号；无需单独下载或执行建库 SQL。
 
-- 新增表、字段或索引时，必须在 `db_migrations/` 同步提供独立 SQL 脚本。
-- 各脚本的适用版本、执行方式、是否可重复执行及升级核对方法，见 [db_migrations/README.md](db_migrations/README.md)。
-- 升级既有环境前务必先备份数据库，并先在临时副本上验证脚本。
-
-推荐使用升级工具（自动备份、跳过已存在字段、失败回滚）：
+使用 Gunicorn 等方式启动时，首次部署先运行一次初始化，再启动服务：
 
 ```bash
-# 只读检查
-python db_migrations/upgrade.py --database "data/database.sqlite" --check
-
-# 执行升级（先停服务）
-python db_migrations/upgrade.py --database "data/database.sqlite"
+python -c "from app import init_db; init_db()"
+gunicorn -w 4 -b 0.0.0.0:5000 app:app
 ```
 
-> 升级会保留全部历史业务记录，仅补充结构，不删除或改写历史领用、归还数据。
+已有数据库在切换新版程序前应先备份。`init_db()` 会检查并补齐程序支持的结构；业务数据保存在 `data/database.sqlite`，不要删除该文件来“升级”。
 
 ## API 概览
 
@@ -162,6 +151,7 @@ python db_migrations/upgrade.py --database "data/database.sqlite"
 
 ```bash
 pip install -r requirements.txt      # 非 Windows 平台会一并安装 gunicorn
+python -c "from app import init_db; init_db()"
 gunicorn -w 4 -b 0.0.0.0:5000 app:app
 ```
 
@@ -175,7 +165,6 @@ gunicorn -w 4 -b 0.0.0.0:5000 app:app
 - 本系统面向内网使用，管理后台依赖管理员账号，请勿直接暴露到公网。
 - `data/`、`exports/` 及 SQLite 文件已在 `.gitignore` 中排除，业务数据不会随仓库上传。
 - 启动脚本已改为相对路径（以脚本所在目录为工作目录），依赖 `PATH` 中的 `python` 命令；若系统未配置，请自行安装 Python 并勾选 Add to PATH。
-- 升级脚本 `db_migrations/20261020_item_categories.sql` 及合并脚本已调整为“不再预置默认分类”，与程序自动升级行为保持一致；已执行过旧脚本的数据库不受影响。
 
 ## 更新日志
 
